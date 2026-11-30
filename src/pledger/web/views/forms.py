@@ -16,34 +16,28 @@ from pledger.web.views.common import ACCOUNT_GROUPS, account_group
 
 def by_group(snapshot: Snapshot, names: list[str]) -> dict[str, list[str]]:
     """
-    These accounts grouped by their type, labelled (see ACCOUNT_GROUPS: general assets,
-    credit cards…), in that order, each sorted alphabetically. Those in another currency
-    are by currency too, in the order of the currencies, e.g. "Foreign currency assets (USD)"
-    or "Debts & loans (USD)".
+    These accounts grouped by currency first (the base one, then the others in the order of
+    the currencies), then by their type, labelled (see ACCOUNT_GROUPS: the asset groups
+    before the liability ones), each sorted alphabetically, and the equity ones last. A group
+    in another currency says so, e.g. "Foreign currency assets (USD)" or "Credit cards (USD)".
     """
-    def key(name: str) -> tuple[str, str]:
+    order = {g: i for i, g in enumerate(ACCOUNT_GROUPS)}
+    currencies = {c: i for i, c in enumerate(snapshot.currencies)}
+
+    def key(name: str) -> tuple[tuple[int, int], str]:
         account = snapshot.accounts[name]
         group = account_group(account)
         if group is None:
-            return AccountType.EQUITY.value, "Equity"
+            return (len(currencies) + 1, 0), "Equity"
         label = ACCOUNT_GROUPS[group][1]
-        if group.startswith("foreign_") or (group in ("debt", "interest_bearing") and is_foreign(account)):
+        if is_foreign(account):
             label = f"{label} ({account.currency.name})"
-        return group, label
+        return (currencies.get(account.currency.name, len(currencies)), order[group]), label
 
-    order = {g: i for i, g in enumerate(ACCOUNT_GROUPS)}
-    currencies = {c: i for i, c in enumerate(snapshot.currencies)}
-    groups: dict[tuple[str, str], list[str]] = {}
+    groups: dict[tuple[tuple[int, int], str], list[str]] = {}
     for name in names:
         groups.setdefault(key(name), []).append(name)
-    ordered = sorted(
-        groups.items(),
-        key=lambda item: (
-            order.get(item[0][0], len(order)),
-            currencies.get(snapshot.accounts[item[1][0]].currency.name, len(currencies)),
-        ),
-    )
-    return {label: sorted(found, key=str.casefold) for (_, label), found in ordered}
+    return {label: sorted(found, key=str.casefold) for (_, label), found in sorted(groups.items())}
 
 
 def bases_by_group(snapshot: Snapshot, names: list[str]) -> dict[str, list[str]]:

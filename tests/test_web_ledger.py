@@ -207,8 +207,8 @@ class TestGroupedSelects:
         accounts = filters.split('name="account"')[1].split("</select>")[0]
         groups = [g.split('"')[0] for g in accounts.split('<optgroup label="')[1:]]
         assert groups == [
-            "General assets", "Foreign currency assets (USD)", "General liabilities", "Debts &amp; loans",
-            "Debts &amp; loans (USD)", "Equity",  # the debt accounts in other currencies by currency too
+            "General assets", "General liabilities", "Debts &amp; loans",  # by currency first, the base one
+            "Foreign currency assets (USD)", "Debts &amp; loans (USD)", "Equity",  # assets first, equity last
         ]
         bases = filters.split('name="base"')[1].split("</select>")[0]
         groups = [g.split('"')[0] for g in bases.split('<optgroup label="')[1:]]
