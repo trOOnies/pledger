@@ -91,6 +91,7 @@ def build_credit_cards(snapshot: Snapshot, month: str = "", card: str = "") -> d
         **charged_chart(snapshot, names, month),
         **paid_chart(snapshot, names, month),
         **closing_dates(snapshot, month[:4]),
+        "statement_check": statement_check(snapshot, cards),
     }
 
 
@@ -184,6 +185,78 @@ def card_installments(snapshot: Snapshot, cards: list[str], month: str = "") -> 
         "installments_made": sum(p["amount"] for p in found if p["made"]),
         "installments_due": sum(p["amount"] for p in found if not p["made"]),
     }
+
+
+def statement_check(snapshot: Snapshot, cards: list[CreditCardAccount]) -> list[dict]:
+    """
+    Whether what is owed on each credit card today matches its statements: the installments
+    of each statement (see charge_statements) against what the card was debited (paid,
+    refunded...) after it closed, up to the next closing, with the difference and its running
+    total. The initial amount comes first, against what was debited up to the closing of the
+    first statement of the ledger, which it pays. What is still to pay is the installments of
+    the statements not closed yet, and the last closed one if nothing was debited since it
+    closed: the owed balance should match it, else a charge is missing or wrong (or the initial
+    amount leaves out installments of earlier charges), or a payment is. A card in another
+    currency can be off by the changes in the value of its currency, so it is not flagged.
+    """
+    rows = snapshot.all_rows
+    today = snapshot.today
+    initial = rows[rows.base_movement.isin(snapshot.initial_base_names)]
+    initial_balances = snapshot.ledger(initial).balances()
+    later = rows[~rows.base_movement.isin(snapshot.initial_base_names)]
+    debits = [(str(m.move_date)[:10], m) for m in snapshot.ledger(later).movements]
+    charges = charge_statements(snapshot, [a.name for a in cards])
+    balances = snapshot.ledger(rows).balances()
+    found = []
+    for card in cards:
+        statements: dict[str, float] = {}
+        for _ix, statement, c, amount, n in charges:
+            if c is card:
+                for i, value in enumerate(installments(amount, n)):
+                    when = add_months(statement, i)
+                    statements[when] = statements.get(when, 0.0) + value
+        paid = [(date, m.amount) for date, m in debits if m.acc_debit is card]
+        dates = [*initial.move_date[(initial.acc_debit == card.name) | (initial.acc_credit == card.name)], *(d for d, _ in paid)]
+        first = [card.statement_month(dt.date.fromisoformat(min(dates)[:10]))] if dates else []
+        first = min([*first, *statements]) if first or statements else None
+        lines, running = [], 0.0
+        if first is not None:
+            start = initial_balances.get(card.name, 0.0)
+            closes = card.closing_date(first).isoformat()
+            debited = sum(a for d, a in paid if d <= closes)
+            running = start - debited
+            if start:
+                lines.append({"statement": "Initial", "closes": "", "charged": start, "paid": debited,
+                              "difference": running, "running": running, "set": True})
+            cur = first
+            while card.closing_date(cur) < today:
+                closes, until = card.closing_date(cur).isoformat(), card.closing_date(next_month(cur)).isoformat()
+                debited = sum(a for d, a in paid if closes < d <= until)
+                charged = statements.get(cur, 0.0)
+                running += charged - debited
+                lines.append({"statement": cur, "closes": closes, "charged": charged, "paid": debited,
+                              "difference": charged - debited, "running": running,
+                              "set": card.is_closing_set(cur)})
+                cur = next_month(cur)
+            open_months = [m for m in statements if m >= cur]
+        else:
+            open_months = []
+        last = next((ln for ln in reversed(lines) if ln["statement"] != "Initial"), None)
+        unpaid = last["charged"] if last and not any(d > last["closes"] for d, _ in paid) else 0.0
+        due = sum(statements[m] for m in open_months) + unpaid
+        owed = balances.get(card.name, 0.0)
+        foreign = is_foreign(card)
+        found.append({
+            "name": card.name,
+            "owed": owed,
+            "due": due,
+            "unpaid": unpaid,
+            "difference": owed - due,
+            "foreign": foreign,
+            "off": not foreign and abs(owed - due) >= 1,
+            "lines": lines[::-1],
+        })
+    return found
 
 
 def charged_chart(snapshot: Snapshot, cards: list[str], month: str = "") -> dict:

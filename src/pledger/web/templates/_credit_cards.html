@@ -16,6 +16,16 @@
     </ul>
   </details>
   {% endif %}
+  {% set off = statement_check | selectattr("off") | list %}
+  {% if off %}
+  <details class="msg warn alert" role="alert">
+    <summary>⚠ What is owed on {{ off | map(attribute="name") | join(", ") }} doesn't match {{ "its" if off | length == 1 else "their" }}
+      statements: <a href="#statement-check">see Owed vs statements</a>.</summary>
+    <p class="small">Owed should be what is still to pay of the statements. A gap usually means a charge missing from the
+      ledger (or with the wrong amount or card), a payment with the wrong amount, or an initial amount that leaves out
+      the installments still to come of charges made before the ledger starts.</p>
+  </details>
+  {% endif %}
   <div class="cards">
     <div class="card" title="Charged to the credit cards (credits){% if month %} in {{ month }}{% endif %}"><span class="label">Charged</span><span class="num money">{{ charged | money }}</span></div>
     <div class="card" title="Paid off the credit cards (debits){% if month %} in {{ month }}{% endif %}"><span class="label">Paid</span><span class="num money">{{ paid | money }}</span></div>
@@ -189,6 +199,53 @@
   </div>
   <p class="muted small">Credit cards are liquid liabilities: charging them is a credit, paying them a debit.
     Charged and paid leave out the initial amounts.</p>
+
+  {# Owed against the statements (views.statement_check), as of today whatever the month #}
+  <div class="panel" id="statement-check">
+    <h2>Owed vs statements <small>as of today</small></h2>
+    <div class="table-scroll">
+    <table data-sortable="statement-check">
+      <thead><tr><th>Account</th><th class="num">Owed</th><th class="num" title="The installments of the statements not closed yet, and of the last closed one if nothing was paid since">Still to pay</th><th class="num" title="Owed minus still to pay: about zero if the ledger matches the statements">Difference</th><th>Check</th></tr></thead>
+      <tbody>
+      {% for c in statement_check %}
+      <tr>
+        <td class="nowrap"><strong>{{ c.name }}</strong></td>
+        <td class="num money" data-sort="{{ c.owed }}">{{ c.owed | money }}</td>
+        <td class="num money" data-sort="{{ c.due }}">{{ c.due | money }}</td>
+        <td class="num money {{ 'hint warn' if c.off }}" data-sort="{{ c.difference }}">{{ c.difference | money }}</td>
+        <td>{% if c.off %}<span class="hint warn">⚠ {{ "Paid more than charged" if c.difference < 0 else "Charged more than paid" }}</span>{% elif c.foreign %}<span class="muted" title="In another currency: off by the changes in its value">Not checked</span>{% else %}Matches{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% for c in statement_check if c.lines %}
+    <details class="chart-table" {% if c.off %}open{% endif %}>
+      <summary>Statements of {{ c.name }}</summary>
+      <div class="table-wrap">
+        <table data-sortable="statement-check-{{ c.name }}">
+          <thead><tr><th>Statement</th><th>Closes</th><th class="num" title="Its installments: the initial amount on the first row">Charged</th><th class="num" title="Debited to the card after it closed, up to the next closing (before the first closing, for the initial amount)">Paid</th><th class="num">Difference</th><th class="num" title="The differences up to this statement: where it jumps and stays, a charge or payment is likely missing or wrong">Running</th></tr></thead>
+          <tbody>
+          {% for ln in c.lines %}
+          <tr>
+            <td class="nowrap">{{ ln.statement }}</td>
+            <td class="nowrap {{ 'muted' if ln.set else 'hint warn' }}" {% if not ln.set %}title="Autocompleted: set it below if the card closed on another day"{% endif %}>{{ ln.closes }}</td>
+            <td class="num money" data-sort="{{ ln.charged }}">{{ ln.charged | money }}</td>
+            <td class="num money" data-sort="{{ ln.paid }}">{{ ln.paid | money }}</td>
+            <td class="num money" data-sort="{{ ln.difference }}">{{ ln.difference | money }}</td>
+            <td class="num money" data-sort="{{ ln.running }}">{{ ln.running | money }}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+    {% endfor %}
+    <p class="muted small">What is owed on each card should be what is still to pay of its statements: the installments
+      of the ones not closed yet, and of the last closed one until it is paid. Each statement is set against what was paid
+      after it closed, up to the next closing, so a payment made late or early moves a difference to the month next to
+      it, and the running total shows where a gap opens and stays. Statements follow the closing dates below. A card in another currency isn't checked: the changes in the value of its currency move its balance.</p>
+  </div>
 
   {% include "_closing_dates.html" %}
 

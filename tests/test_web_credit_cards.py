@@ -240,7 +240,7 @@ class TestCreditCards:
         assert "Debt over equity <small>" in charts and "Net liquidity over equity <small>" in charts
 
     def test_negative_balance_warning(self, settings, client):
-        assert 'class="msg warn alert"' not in client.get("/credit-cards", params={"month": ""}).text
+        assert "a negative\n      balance" not in client.get("/credit-cards", params={"month": ""}).text
         with settings.ledger_path.open("a", encoding="utf-8") as f:
             f.write("2026-02-07;Move;MM;25.5;Bk;\n")
         r = client.get("/credit-cards", params={"month": ""})
@@ -249,7 +249,7 @@ class TestCreditCards:
         assert "<strong>MM</strong>" in alert and "-$5.50" in alert and "Vi" not in alert
         assert "⚠ -$5.50</td>" in r.text
         # Not before it went negative
-        assert 'class="msg warn alert"' not in client.get("/credit-cards", params={"month": "2026-01"}).text
+        assert "a negative\n      balance" not in client.get("/credit-cards", params={"month": "2026-01"}).text
 
     def test_without_credit_cards(self, settings):
         settings.ledger_path.write_text("".join(settings.ledger_path.read_text().splitlines(True)[:-3]))
@@ -352,6 +352,32 @@ class TestInstallments:
         series = build_credit_cards(store.load(), month="2026-01")["paid_series"]
         assert [p["month"] for p in series] == ["2025-12", "2026-01", "2026-02", "2026-03"]
         assert series[2]["made"] == 0.0 and series[2]["due"] == pytest.approx(33.33)
+
+    @pytest.mark.parametrize(("paid", "difference"), [("163.33", 0.0), ("150", 13.33), ("180", -16.67)])
+    def test_owed_is_checked_against_the_statements(self, settings, store, paid, difference):
+        store.add_ledger_movement("2026-01-31", "Food", "Eq", "Vi", "100", installments="3")
+        with settings.ledger_path.open("a", encoding="utf-8") as f:
+            f.write(f"2026-02-09;Move;Vi;{paid};Bk;\n")
+        check = {c["name"]: c for c in build_credit_cards(store.load())["statement_check"]}
+        # Vi: the initial 100 and January's 30 + 33.33, paid in February; still to pay, the other installments
+        vi = check["Vi"]
+        assert vi["due"] == pytest.approx(66.67) and vi["unpaid"] == 0
+        assert vi["difference"] == pytest.approx(difference, abs=1e-6) and vi["off"] == bool(difference)
+        assert [(ln["statement"], round(ln["charged"], 2), round(ln["paid"], 2), round(ln["running"], 2)) for ln in vi["lines"]] == [
+            ("2026-01", 63.33, float(paid), difference),
+            ("Initial", 100.0, 0.0, 100.0),
+        ]
+        # MM: its February statement hasn't closed, so all of it is still to pay
+        assert check["MM"]["due"] == pytest.approx(20) and not check["MM"]["off"]
+        page = TestClient(create_app(settings)).get("/credit-cards", params={"month": ""}).text
+        assert 'id="statement-check"' in page and ("doesn't match its" in page) == bool(difference)
+
+    def test_unpaid_last_statement_is_still_to_pay(self, settings, store):
+        data = build_credit_cards(store.load())
+        vi = next(c for c in data["statement_check"] if c["name"] == "Vi")
+        # Nothing paid since January closed: its 30 is still to pay, with the initial 100
+        assert vi["unpaid"] == pytest.approx(30) and vi["owed"] == pytest.approx(130)
+        assert vi["difference"] == pytest.approx(100) and vi["off"]
 
     def test_installments_split_the_amount(self):
         from pledger.web.views.credit_cards import installments
