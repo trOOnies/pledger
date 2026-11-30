@@ -286,7 +286,9 @@ def card_payment_fields(snapshot: Snapshot, base_movement: str = "") -> dict:
     The base movements of the Credit Cards tab (CARD_PAYMENT_BASES) to pick from, as buttons
     (see CARD_BUTTONS), with the account fields of the selected one (the payment by
     default), what the others should be if they aren't as expected, and the cards in
-    another currency, which need what was paid in their currency.
+    another currency, which need what was paid in their currency when the account paying
+    them is in another one (see the card payment form): with the currency of every account
+    in another currency, the others being in the base one.
     """
     bases, missing = snapshot.tab_base_movements(CARD_PAYMENT_BASES, CREDIT_CARD)
     buttons = {n: b for n, b in CARD_BUTTONS.items() if n in bases}
@@ -300,5 +302,8 @@ def card_payment_fields(snapshot: Snapshot, base_movement: str = "") -> dict:
         "foreign_cards": {
             a.name: a.currency.name for a in snapshot.accounts.values()
             if isinstance(a, CreditCardAccount) and is_foreign(a)
+        },
+        "account_currencies": {
+            a.name: a.currency.name for a in snapshot.accounts.values() if not a.currency.is_base_currency
         },
     }

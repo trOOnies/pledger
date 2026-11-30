@@ -1004,8 +1004,9 @@ currency of the other account:
 - In a third currency, it is required too, and goes through `Fi` like the first case.
 
 `POST /api/credit-cards/payments` takes it as `amount_card`, and a payment of such a card without it
-is refused. When editing a payment, *Amount* is the one in the ledger, in the base currency. A
-surplus works the same way.
+is refused. The form shows *Paid in the card's currency* only once the debit and credit accounts
+picked are in different currencies. When editing a payment, *Amount* is the one in the ledger, in the
+base currency, and the field is always shown for such a card. A surplus works the same way.
 
 The **card payments** and **surpluses** (negative payments: money the card gives back) are
 those of two built-in transfers, which the Credit Cards tab needs under `transfer` in the

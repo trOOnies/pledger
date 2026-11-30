@@ -257,6 +257,9 @@ class TestCardsInOtherCurrencies:
         client = TestClient(create_app(settings))
         page = client.get("/credit-cards", params={"month": ""}).text
         assert "60.00 USD" in page and 'name="amount_card"' in page
+        # Only shown (by base.html) when the debit and credit accounts are in different currencies
+        form = page.split('id="card-payment-form"')[1].split("</form>")[0]
+        assert '"editing": false' in form and '"Vd": "USD"' in form and "<div data-card-own hidden>" in form
 
     def test_the_form_pays_and_edits(self, settings, store):
         client = TestClient(create_app(settings))
@@ -267,7 +270,7 @@ class TestCardsInOtherCurrencies:
         snapshot = store.load()
         n, row = len(snapshot.rows) - 1, snapshot.rows.iloc[-1]
         form = client.get(f"/credit-cards/payments/{n}/edit", params={"fingerprint": row_fingerprint(row)}).text
-        assert 'value="40.0000"' in form
+        assert 'value="40.0000"' in form and '"editing": true' in form
         r = client.post(f"/credit-cards/payments/{n}/edit", data={**data, "fingerprint": row_fingerprint(row), "amount_card": "41"})
         assert store.load().rows.iloc[-1]["amount_other_currency"] == "41.0000"
 

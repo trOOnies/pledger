@@ -429,6 +429,25 @@
     document.addEventListener("htmx:afterSettle", showAllDebtCurrencies);
     showAllDebtCurrencies();
 
+    // In the card payment form (data-card-currencies), what was paid in the card's currency is
+    // only asked, and sent, when the debit and credit accounts are in different currencies (for
+    // any card in another currency when editing, where the amount is in the base one).
+    function showCardCurrency(form) {
+      const info = JSON.parse(form.dataset.cardCurrencies);
+      const field = form.querySelector("[data-card-own]");
+      if (!field) return;
+      const currencyOf = (name) => (name ? info.accounts[name] || "" : null);  // "" for the base currency
+      const debit = currencyOf(form.elements.acc_debit?.value);
+      const credit = currencyOf(form.elements.acc_credit?.value);
+      const ask = info.editing ? Boolean(debit || credit) : debit !== null && credit !== null && debit !== credit;
+      field.hidden = !ask;
+      form.elements.amount_card.disabled = !ask;
+    }
+    const showAllCardCurrencies = () => document.querySelectorAll("form[data-card-currencies]").forEach(showCardCurrency);
+    document.addEventListener("change", showAllCardCurrencies);
+    document.addEventListener("htmx:afterSettle", showAllCardCurrencies);
+    showAllCardCurrencies();
+
     // In a form with data-credit-cards, the installments field is only shown, and sent, while
     // the credit account (picked or fixed by the base movement) is one of them.
     function showInstallments(form) {

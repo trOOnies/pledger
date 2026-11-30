@@ -1,6 +1,8 @@
 {% from "_edit.html" import form_head %}
 {# The card payment form: a new one, or with `editing` one of the ledger CSV. #}
-<form id="card-payment-form" class="stack" hx-post="{{ '/credit-cards/payments/%d/edit' % editing.index if editing else '/credit-cards/payments' }}" hx-swap="outerHTML">
+<form id="card-payment-form" class="stack" hx-post="{{ '/credit-cards/payments/%d/edit' % editing.index if editing else '/credit-cards/payments' }}" hx-swap="outerHTML"
+  {% if foreign_cards %}data-card-currencies='{{ {"accounts": account_currencies, "editing": true if editing else false} | tojson }}'{% endif %}>
+  {# data-card-currencies: see base.html #}
   {{ form_head("card payment", editing, "/form/card-payment", "card-payment-form") }}
   {% if error %}<p class="msg error">{{ error }}</p>{% endif %}
   {% if success %}<p class="msg success">{{ success }}</p>{% endif %}
@@ -34,10 +36,12 @@
     </span>
   </label>
   {% if foreign_cards %}
+  <div data-card-own hidden>
   <label><span>Paid in the card's currency <em class="optional">({{ foreign_cards.items() | map("join", ": ") | join(", ") }})</em></span>
     <input name="amount_card" inputmode="decimal" min="0" value="{{ values.amount_card }}" placeholder="0.00" autocomplete="off" data-money="4">
   </label>
   <span class="hint">Required when paying one of these cards from an account in another currency.</span>
+  </div>
   {% endif %}
   <label><span>Comment <em class="optional">(optional)</em></span>
     <input name="comment" value="{{ values.comment }}" autocomplete="off">
