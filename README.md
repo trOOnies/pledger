@@ -81,7 +81,7 @@ A FastAPI + HTMX UI, one tab per area:
 | 📈 **Investments** | The investments of the investment accounts with their price (amount over quantity), their composition by type or by account, the results of each one, the interest on money of regular accounts, and charts of the total invested and the total result. The broker fees of each investment are shown over its amount. The **Investment account**, **Investment** and **Base movement** filters narrow the movements down (an investment shows all its movements, whatever their accounts), each with the total of its account and the amount and quantity of its investment after it. The built-in `Invest` movements are added, edited and deleted here, and so are new prices of the investments, from which their capital gains and losses are generated. |
 | 👥 **People** | Who we owe and who owes us among the people, in the debt and loan accounts of each currency, each in its currency and in all in the base one, with alerts and the movements of the month, each with what we owe whoever it names after it. The debt and loan movements of the people are added and edited here, in any currency, debt is moved between their debt and loan accounts (a *Debt/loan exchange*) or to another currency (*Change debt/loan currency*), and new people added to `creditors.yaml`. (The `Debt` menu has People, Services and Credit Cards.) |
 | 🧾 **Services** | The services, in their own debt accounts `SeD` and `SeL`, with their base movements and monthly values, what was owed to them this month and in all, and what we owe them now, with the table of monthly values and the movements of `SeD` and `SeL`. The monthly values and the payments (*New service payment*) are added here, and the payments deleted. |
-| 💳 **Credit Cards** | What we owe on each card (also in its currency, for a card in another one), what was charged and paid in the month, a chart of the monthly charges, the net owed over equity, and the movements of the month (charges included), each with what we owe on its card after it, and the installments of the statement of the month, made or still due, with a check that what is owed matches the statements still to pay. The card payments are added and edited here, and so are the statement closing dates of each card for each month. |
+| 💳 **Credit Cards** | What we owe on each card (also in its currency, for a card in another one), what was charged and paid in the month, a chart of the monthly charges, the net owed over equity, and the movements of the month (charges included), each with what we owe on its card after it, and the installments of the statement of the month, made or still due, with a check of what the statements accrued against what was paid for them. The card payments are added and edited here, and so are the statement closing dates of each card for each month. |
 | 🛒 **Cart** | Many movements at once: a purchase at a store on a date, paid from an account, with its products in bags of a base movement (and installments, with a credit card). The carts are listed, edited and deleted here. See [Cart](#cart). |
 | ✈️ **Trip** | The planned expenses of a trip, in any currency, against what was spent on it in the ledger. See [Trip](#trip). |
 | 🧾 **Split** | Splits the tab of a get-together among you and up to 7 more, says who pays whom, settles what is paid now and creates the movements of your part, debts and loans included. See [Split](#split). |
@@ -1046,12 +1046,13 @@ which is rare and may be an error. It also charts what was charged to them in ea
 credits, without the payments) and the net owed on them over equity at each month end. It lists
 the movements of the cards in the month picked, the initial ones included.
 
-**Owed vs statements.** The tab also checks, as of today, that what is owed on each card is what is
-still to pay of its statements: the installments of the statements not closed yet, and of the last
-closed one if nothing was paid since it closed. It warns about a card where they differ by a unit or
-more, and lists its statements, each against what was debited to the card for it (the payments set
-to it, and those without a statement after it closed, up to the next closing), with the difference and its running total; the initial amount comes first,
-against what was paid before the first closing. Where the running total jumps and stays, a charge
+**Accrued vs paid.** The tab also checks, as of today, that what the closed statements of each card
+accrued (the installments billed in each, and the initial amount) was paid, but for the last
+statement while nothing was paid for it. That is the same as what is owed on the card being what is
+still to pay of its statements. It warns about a card where they differ by a unit or more, and lists
+its statements, each accrued against what was debited to the card for it (the payments set to it,
+and those without a statement after it closed, up to the next closing), with the difference and its
+running total; the initial amount comes first, against what was paid before the first closing. Where the running total jumps and stays, a charge
 is likely missing or wrong, a payment is, or the initial amount leaves out the installments still
 to come of charges made before the ledger starts. A card in another currency isn't checked, since
 the value of its currency moves its balance.

@@ -190,14 +190,18 @@ def card_installments(snapshot: Snapshot, cards: list[str], month: str = "") -> 
 
 def statement_check(snapshot: Snapshot, cards: list[CreditCardAccount]) -> list[dict]:
     """
-    Whether what is owed on each credit card today matches its statements: the installments
-    of each statement (see charge_statements) against what the card was debited (paid,
+    Accrued vs paid on each credit card, as of today: what each closed statement accrued (the
+    installments billed in it, see charge_statements) against what the card was debited (paid,
     refunded...) for it: the debits set to it (see STATEMENT_COLUMN), and those without one
-    after it closed, up to the next closing. With the difference and its running total. The initial amount comes first, against what was debited up to the closing of the
-    first statement of the ledger (or set to a statement before it), which it pays. What is
-    still to pay is the installments of the statements not closed yet (less what was paid
-    ahead for them), and the last closed one if nothing was debited for it: the owed balance should match it, else a charge is missing or wrong (or the initial
-    amount leaves out installments of earlier charges), or a payment is. A card in another
+    after it closed, up to the next closing. With the difference and its running total. The
+    initial amount comes first, against what was debited up to the closing of the first
+    statement of the ledger (or set to a statement before it), which it pays.
+
+    In all, what accrued should be paid but for the last statement while it isn't (nothing
+    debited for it yet); else a charge is missing or wrong (or the initial amount leaves out
+    installments of earlier charges), or a payment is. The difference is also what is owed
+    on the card over what is still to pay of its statements (the ones not closed yet, less
+    what was paid ahead for them, and the last closed one until paid). A card in another
     currency can be off by the changes in the value of its currency, so it is not flagged.
     """
     rows = snapshot.all_rows
@@ -231,16 +235,16 @@ def statement_check(snapshot: Snapshot, cards: list[CreditCardAccount]) -> list[
             debited = sum(a for d, a, of in paid if (of is None and d <= closes) or (of is not None and of < first))
             running = start - debited
             if start:
-                lines.append({"statement": "Initial", "closes": "", "charged": start, "paid": debited,
+                lines.append({"statement": "Initial", "closes": "", "accrued": start, "paid": debited,
                               "difference": running, "running": running, "set": True})
             cur = first
             while card.closing_date(cur) < today:
                 closes, until = card.closing_date(cur).isoformat(), card.closing_date(next_month(cur)).isoformat()
                 debited = sum(a for d, a, of in paid if (of is None and closes < d <= until) or of == cur)
-                charged = statements.get(cur, 0.0)
-                running += charged - debited
-                lines.append({"statement": cur, "closes": closes, "charged": charged, "paid": debited,
-                              "difference": charged - debited, "running": running,
+                accrued = statements.get(cur, 0.0)
+                running += accrued - debited
+                lines.append({"statement": cur, "closes": closes, "accrued": accrued, "paid": debited,
+                              "difference": accrued - debited, "running": running,
                               "set": card.is_closing_set(cur)})
                 cur = next_month(cur)
         else:
@@ -251,12 +255,14 @@ def statement_check(snapshot: Snapshot, cards: list[CreditCardAccount]) -> list[
         paid_since = last and any(
             (of is None and d > last["closes"]) or of == last["statement"] for d, _a, of in paid
         )
-        unpaid = last["charged"] if last and not paid_since else 0.0
+        unpaid = last["accrued"] if last and not paid_since else 0.0
         due = sum(v for m, v in statements.items() if m >= cur) - ahead + unpaid
         owed = balances.get(card.name, 0.0)
         foreign = is_foreign(card)
         found.append({
             "name": card.name,
+            "accrued": sum(ln["accrued"] for ln in lines),
+            "paid": sum(ln["paid"] for ln in lines),
             "owed": owed,
             "due": due,
             "unpaid": unpaid,

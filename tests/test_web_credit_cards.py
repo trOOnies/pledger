@@ -413,14 +413,17 @@ class TestInstallments:
         vi = check["Vi"]
         assert vi["due"] == pytest.approx(66.67) and vi["unpaid"] == 0
         assert vi["difference"] == pytest.approx(difference, abs=1e-6) and vi["off"] == bool(difference)
-        assert [(ln["statement"], round(ln["charged"], 2), round(ln["paid"], 2), round(ln["running"], 2)) for ln in vi["lines"]] == [
+        assert [(ln["statement"], round(ln["accrued"], 2), round(ln["paid"], 2), round(ln["running"], 2)) for ln in vi["lines"]] == [
             ("2026-01", 63.33, float(paid), difference),
             ("Initial", 100.0, 0.0, 100.0),
         ]
         # MM: its February statement hasn't closed, so all of it is still to pay
         assert check["MM"]["due"] == pytest.approx(20) and not check["MM"]["off"]
+        # Accrued: the initial 100 and January's 63.33, against what was paid for them
+        assert vi["accrued"] == pytest.approx(163.33) and vi["paid"] == pytest.approx(float(paid))
         page = TestClient(create_app(settings)).get("/credit-cards", params={"month": ""}).text
-        assert 'id="statement-check"' in page and ("doesn't match its" in page) == bool(difference)
+        assert 'id="statement-check"' in page and ("doesn't match what its" in page) == bool(difference)
+        assert "Accrued vs paid <small>" in page and ("Paid more than accrued" in page) == (difference < 0)
 
     def test_unpaid_last_statement_is_still_to_pay(self, settings, store):
         data = build_credit_cards(store.load())
