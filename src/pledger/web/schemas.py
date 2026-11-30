@@ -36,6 +36,7 @@ class InvestMovementIn(MovementIn):
 
 class CardPaymentIn(MovementIn):
     amount_card: float | None = None  # in the currency of a card in another one
+    statement: str = ""  # the YYYY-MM statement it is of, else of the last one closed before its date
 
 
 class InvestmentIn(BaseModel):

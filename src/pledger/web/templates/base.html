@@ -448,6 +448,36 @@
     document.addEventListener("htmx:afterSettle", showAllCardCurrencies);
     showAllCardCurrencies();
 
+    // In the card payment form (data-card-closings: the closing date of each statement month of
+    // each card), the statement starts as the last one the card closed before the date, until it
+    // is changed by hand (data-touched), and its closing date is shown under it.
+    function showStatement(form) {
+      const input = form.elements.statement;
+      const hint = form.querySelector("[data-statement-hint]");
+      if (!input || !hint) return;
+      const closings = JSON.parse(form.dataset.cardClosings);
+      const card = ["acc_debit", "acc_credit"].map((n) => form.elements[n]?.value).find((n) => n && Object.hasOwn(closings, n));
+      const dates = card ? closings[card] : null;
+      const date = form.elements.move_date?.value;
+      if (dates && date && !("touched" in input.dataset)) {
+        const closed = Object.keys(dates).filter((m) => dates[m] < date).sort();
+        if (closed.length) input.value = closed.at(-1);
+      }
+      const closes = dates?.[input.value];
+      hint.hidden = !closes;
+      if (closes) {
+        const today = new Date().toLocaleDateString("en-CA");  // YYYY-MM-DD, local time
+        hint.textContent = `The statement of ${card} ${closes < today ? "closed" : "closes"} on ${closes}.`;
+      }
+    }
+    const showStatements = () => document.querySelectorAll("form[data-card-closings]").forEach(showStatement);
+    document.addEventListener("input", (e) => {
+      if (e.target.matches("form[data-card-closings] input[name=statement]")) e.target.dataset.touched = "";
+    });
+    document.addEventListener("change", showStatements);
+    document.addEventListener("htmx:afterSettle", showStatements);
+    showStatements();
+
     // In a form with data-credit-cards, the installments field is only shown, and sent, while
     // the credit account (picked or fixed by the base movement) is one of them.
     function showInstallments(form) {

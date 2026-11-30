@@ -1,8 +1,9 @@
 {% from "_edit.html" import form_head %}
 {# The card payment form: a new one, or with `editing` one of the ledger CSV. #}
 <form id="card-payment-form" class="stack" hx-post="{{ '/credit-cards/payments/%d/edit' % editing.index if editing else '/credit-cards/payments' }}" hx-swap="outerHTML"
+  data-card-closings='{{ card_closings | tojson }}'
   {% if foreign_cards %}data-card-currencies='{{ {"accounts": account_currencies, "editing": true if editing else false} | tojson }}'{% endif %}>
-  {# data-card-currencies: see base.html #}
+  {# data-card-closings and data-card-currencies: see base.html #}
   {{ form_head("card payment", editing, "/form/card-payment", "card-payment-form") }}
   {% if error %}<p class="msg error">{{ error }}</p>{% endif %}
   {% if success %}<p class="msg success">{{ success }}</p>{% endif %}
@@ -29,6 +30,11 @@
   <input type="hidden" name="base_movement" value="{{ base_movement }}">
   {% endif %}
   <div id="card-account-fields">{% include "_account_fields.html" %}</div>
+  <label>Statement <em class="optional">(the month it pays)</em>
+    <input type="month" name="statement" value="{{ values.statement }}" placeholder="YYYY-MM" required
+      pattern="\d{4}-(0[1-9]|1[0-2])" title="A month, YYYY-MM"{% if values.statement %} data-touched{% endif %}>
+    <span class="hint" data-statement-hint hidden></span>
+  </label>
   <label>Amount{% if foreign_cards %} <em class="optional">({{ "as in the ledger" if editing else "in the currency of the other account" }})</em>{% endif %}
     <span class="money-input">
       {% if not foreign_cards %}<span class="prefix">{{ currency }}</span>{% endif %}
@@ -48,7 +54,8 @@
   </label>
   <button type="submit">{{ "Save changes" if editing else "Add card movement" }}</button>
   <p class="muted small">A <strong>payment</strong> goes from the account paying it to the card, and a
-    <strong>surplus</strong> from the card back to an account.</p>
+    <strong>surplus</strong> from the card back to an account. The <strong>statement</strong> starts as the last one
+    the card closed before the date: change it if the payment is of another one.</p>
   {% else %}
   <p class="msg warn small">The Credit Cards tab needs these base movements, under <code>transfer</code> in the
     <code>built_in</code> section of the base movements YAML: {{ missing | join(", ") }}.</p>

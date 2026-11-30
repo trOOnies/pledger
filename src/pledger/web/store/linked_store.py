@@ -42,11 +42,17 @@ from pledger.web.store.constants import (
     LOAN_COLLECTED,
     LOAN_GIVEN,
     OTHER_AMOUNT,
+    STATEMENT_COLUMN,
 )
 from pledger.web.store.conversions import _conversion_row, linked_ids
 from pledger.web.store.investments import _check_known_investment
 from pledger.web.store.movement_store import MovementStore, foreign_card
-from pledger.web.store.movements import _debt_comment, _installments_text, _movement_row
+from pledger.web.store.movements import (
+    _debt_comment,
+    _installments_text,
+    _movement_row,
+    _statement_text,
+)
 from pledger.web.store.snapshot import Snapshot
 
 NEGATIVE = "The amount cannot be negative; pick the opposite base movement or swap the accounts"
@@ -294,7 +300,7 @@ class LinkedStore(MovementStore):
         for field, found in new_rows.items():
             path, what, prefix = self._movement_file(field)
             frame = getattr(snapshot, field)
-            extra = [c for row in found for c in row if c not in frame.columns and c in (OTHER_AMOUNT, LINKED_COLUMN)]
+            extra = [c for row in found for c in row if c not in frame.columns and c in (OTHER_AMOUNT, LINKED_COLUMN, STATEMENT_COLUMN)]
             for column in dict.fromkeys(extra):
                 self._add_column(path, len(frame), column)
             fitted = [_fit_row(row, [*frame.columns, *extra], what) for row in found]
@@ -316,9 +322,10 @@ class LinkedStore(MovementStore):
         amount: str | float,
         comment: str = "",
         amount_card: str | float = "",
+        statement: str = "",
     ) -> None:
         """
-        Add a card payment or surplus. For a card in another currency, `amount` is in the
+        Add a card payment or surplus, of a `statement` month if given (see STATEMENT_COLUMN). For a card in another currency, `amount` is in the
         currency of the other account and `amount_card` is what was paid in that of the card,
         only optional if they are the same: the card follows that amount exactly, kept in the
         OTHER_AMOUNT of its row. An account in another currency goes through the INTERMEDIARY
@@ -329,8 +336,9 @@ class LinkedStore(MovementStore):
         if card is None:
             if str(amount_card).strip():
                 raise ValueError("Only a card in another currency has an amount in the card's currency")
-            self.add(move_date, base_movement, acc_debit, acc_credit, amount, comment, card_payment=True)
+            self.add(move_date, base_movement, acc_debit, acc_credit, amount, comment, card_payment=True, statement=statement)
             return
+        statement = _statement_text(statement)
         if _parse_date(move_date, "date") is None:
             raise ValueError("The date is required")
         other = snapshot.accounts.get(acc_credit if card.name == acc_debit else acc_debit)
@@ -351,6 +359,8 @@ class LinkedStore(MovementStore):
             snapshot, move_date, base_movement, debit, credit, base_value, comment, False, "", "", False, True,
         )
         row[OTHER_AMOUNT] = f"{paid:,.4f}"
+        if statement:
+            row[STATEMENT_COLUMN] = statement
         conversion = None
         if is_foreign(other):
             conversion = _fi_leg(snapshot, move_date, other, card.name == acc_credit, base_value, value, comment)
@@ -367,9 +377,11 @@ class LinkedStore(MovementStore):
         amount: str | float,
         comment: str = "",
         amount_card: str | float = "",
+        statement: str | None = None,
     ) -> None:
         """
-        Replace a card payment of the ledger CSV by position (see edit), with its `amount`
+        Replace a card payment of the ledger CSV by position (see edit), with its `statement`
+        (None keeps the one it has), its `amount`
         in the base currency, as it is in the CSV, and for a card in another currency
         its `amount_card`, required there. One added with a conversion keeps its amount.
         """
@@ -378,7 +390,10 @@ class LinkedStore(MovementStore):
         if card is None:
             if str(amount_card).strip():
                 raise ValueError("Only a card in another currency has an amount in the card's currency")
-            self.edit(index, fingerprint, move_date, base_movement, acc_debit, acc_credit, amount, comment, card_payment=True)
+            self.edit(
+                index, fingerprint, move_date, base_movement, acc_debit, acc_credit, amount, comment,
+                card_payment=True, statement=statement,
+            )
             return
         if not str(amount_card).strip():
             raise ValueError(f"{card.name} is in {card.currency.name}: tell how much debt was paid in {card.currency.name}")
@@ -390,7 +405,7 @@ class LinkedStore(MovementStore):
         self._add_column(self.settings.ledger_path, len(snapshot.rows), OTHER_AMOUNT)
         self.edit(
             index, fingerprint, move_date, base_movement, acc_debit, acc_credit, amount, comment,
-            card_payment=True, amount_other=f"{paid:,.4f}",
+            card_payment=True, amount_other=f"{paid:,.4f}", statement=statement,
         )
 
     def add_debt_movement(

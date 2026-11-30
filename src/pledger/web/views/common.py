@@ -16,7 +16,7 @@ from pledger.models import (
     is_foreign,
     next_month,
 )
-from pledger.web.store import Snapshot, cart_of, row_fingerprint
+from pledger.web.store import STATEMENT_COLUMN, Snapshot, cart_of, row_fingerprint
 
 # The tab where each kind of movement that can't be deleted from the Ledger tab is
 # handled: its emoji there (the one of that tab, or of the Audit tab for the corrections)
@@ -178,6 +178,7 @@ def movement_rows(snapshot: Snapshot, rows: DataFrame, ledger: Ledger) -> list[d
             "credit": move.acc_credit.name,
             "amount": move.amount,
             "comment": row.get("comment", ""),
+            "statement": str(row.get(STATEMENT_COLUMN, "") or "").strip(),  # of a card payment
             "built_in": move.move_base.built_in,
             "invest": move.move_base.name in invest,  # added and deleted from the Investments tab
             "conversion": ix in conversions,  # added and deleted from the Currencies tab

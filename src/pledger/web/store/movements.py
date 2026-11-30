@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import re
 from typing import TYPE_CHECKING
 
 from pandas import DataFrame
@@ -38,6 +39,7 @@ from pledger.web.store.constants import (
     MAX_INSTALLMENTS,
     OTHER_AMOUNT,
     QUANTITY_COLUMN,
+    STATEMENT_COLUMN,
 )
 from pledger.web.store.investments import _check_invest, _investment_details
 
@@ -77,6 +79,27 @@ def installments_of(snapshot: Snapshot, row) -> int:
     if n > 1 and not isinstance(snapshot.accounts.get(row["acc_credit"]), CreditCardAccount):
         raise ValueError(f"Only a movement crediting a credit card can be in installments ({row['move_date']})")
     return n
+
+
+def _statement_text(statement: str | None) -> str:
+    """The STATEMENT_COLUMN of a card payment: empty, or a YYYY-MM month."""
+    text = (statement or "").strip()
+    if text and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", text):
+        raise ValueError(f"The statement must be a month, YYYY-MM, not {text!r}")
+    return text
+
+
+def statement_of(row) -> str | None:
+    """
+    The YYYY-MM statement a row of the ledger CSV is of (see STATEMENT_COLUMN), None without
+    one. Raises ValueError if it isn't a month.
+    """
+    value = row.get(STATEMENT_COLUMN, "")
+    text = "" if value is None or (isinstance(value, float) and math.isnan(value)) else str(value)
+    try:
+        return _statement_text(text) or None
+    except ValueError:
+        raise ValueError(f"The {STATEMENT_COLUMN} of the movement of {row['move_date']} must be YYYY-MM, not {text.strip()!r}") from None
 
 
 def cart_of(row) -> str | None:

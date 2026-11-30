@@ -18,6 +18,7 @@ from pledger.web.store import (
     CARD_SURPLUS,
     Snapshot,
     installments_of,
+    statement_of,
 )
 from pledger.web.views.charts import column_chart, line_chart, with_real
 from pledger.web.views.common import (
@@ -191,11 +192,11 @@ def statement_check(snapshot: Snapshot, cards: list[CreditCardAccount]) -> list[
     """
     Whether what is owed on each credit card today matches its statements: the installments
     of each statement (see charge_statements) against what the card was debited (paid,
-    refunded...) after it closed, up to the next closing, with the difference and its running
-    total. The initial amount comes first, against what was debited up to the closing of the
-    first statement of the ledger, which it pays. What is still to pay is the installments of
-    the statements not closed yet, and the last closed one if nothing was debited since it
-    closed: the owed balance should match it, else a charge is missing or wrong (or the initial
+    refunded...) for it: the debits set to it (see STATEMENT_COLUMN), and those without one
+    after it closed, up to the next closing. With the difference and its running total. The initial amount comes first, against what was debited up to the closing of the
+    first statement of the ledger (or set to a statement before it), which it pays. What is
+    still to pay is the installments of the statements not closed yet (less what was paid
+    ahead for them), and the last closed one if nothing was debited for it: the owed balance should match it, else a charge is missing or wrong (or the initial
     amount leaves out installments of earlier charges), or a payment is. A card in another
     currency can be off by the changes in the value of its currency, so it is not flagged.
     """
@@ -204,7 +205,10 @@ def statement_check(snapshot: Snapshot, cards: list[CreditCardAccount]) -> list[
     initial = rows[rows.base_movement.isin(snapshot.initial_base_names)]
     initial_balances = snapshot.ledger(initial).balances()
     later = rows[~rows.base_movement.isin(snapshot.initial_base_names)]
-    debits = [(str(m.move_date)[:10], m) for m in snapshot.ledger(later).movements]
+    debits = [
+        (str(m.move_date)[:10], m, statement_of(row))
+        for (_ix, row), m in zip(later.iterrows(), snapshot.ledger(later).movements)
+    ]
     charges = charge_statements(snapshot, [a.name for a in cards])
     balances = snapshot.ledger(rows).balances()
     found = []
@@ -215,15 +219,16 @@ def statement_check(snapshot: Snapshot, cards: list[CreditCardAccount]) -> list[
                 for i, value in enumerate(installments(amount, n)):
                     when = add_months(statement, i)
                     statements[when] = statements.get(when, 0.0) + value
-        paid = [(date, m.amount) for date, m in debits if m.acc_debit is card]
-        dates = [*initial.move_date[(initial.acc_debit == card.name) | (initial.acc_credit == card.name)], *(d for d, _ in paid)]
+        # Each debit with the statement it is of, None to go by its date
+        paid = [(date, m.amount, of) for date, m, of in debits if m.acc_debit is card]
+        dates = [*initial.move_date[(initial.acc_debit == card.name) | (initial.acc_credit == card.name)], *(d for d, _, _ in paid)]
         first = [card.statement_month(dt.date.fromisoformat(min(dates)[:10]))] if dates else []
         first = min([*first, *statements]) if first or statements else None
         lines, running = [], 0.0
         if first is not None:
             start = initial_balances.get(card.name, 0.0)
             closes = card.closing_date(first).isoformat()
-            debited = sum(a for d, a in paid if d <= closes)
+            debited = sum(a for d, a, of in paid if (of is None and d <= closes) or (of is not None and of < first))
             running = start - debited
             if start:
                 lines.append({"statement": "Initial", "closes": "", "charged": start, "paid": debited,
@@ -231,19 +236,23 @@ def statement_check(snapshot: Snapshot, cards: list[CreditCardAccount]) -> list[
             cur = first
             while card.closing_date(cur) < today:
                 closes, until = card.closing_date(cur).isoformat(), card.closing_date(next_month(cur)).isoformat()
-                debited = sum(a for d, a in paid if closes < d <= until)
+                debited = sum(a for d, a, of in paid if (of is None and closes < d <= until) or of == cur)
                 charged = statements.get(cur, 0.0)
                 running += charged - debited
                 lines.append({"statement": cur, "closes": closes, "charged": charged, "paid": debited,
                               "difference": charged - debited, "running": running,
                               "set": card.is_closing_set(cur)})
                 cur = next_month(cur)
-            open_months = [m for m in statements if m >= cur]
         else:
-            open_months = []
+            cur = ""
+        # Of the statements not closed yet, what isn't paid ahead (by a payment set to one of them)
+        ahead = sum(a for _d, a, of in paid if of is not None and of >= cur)
         last = next((ln for ln in reversed(lines) if ln["statement"] != "Initial"), None)
-        unpaid = last["charged"] if last and not any(d > last["closes"] for d, _ in paid) else 0.0
-        due = sum(statements[m] for m in open_months) + unpaid
+        paid_since = last and any(
+            (of is None and d > last["closes"]) or of == last["statement"] for d, _a, of in paid
+        )
+        unpaid = last["charged"] if last and not paid_since else 0.0
+        due = sum(v for m, v in statements.items() if m >= cur) - ahead + unpaid
         owed = balances.get(card.name, 0.0)
         foreign = is_foreign(card)
         found.append({
@@ -361,7 +370,8 @@ def card_payment_fields(snapshot: Snapshot, base_movement: str = "") -> dict:
     default), what the others should be if they aren't as expected, and the cards in
     another currency, which need what was paid in their currency when the account paying
     them is in another one (see the card payment form): with the currency of every account
-    in another currency, the others being in the base one.
+    in another currency, the others being in the base one, and the closing dates of the
+    cards, to pick the statement a payment is of (see card_closings).
     """
     bases, missing = snapshot.tab_base_movements(CARD_PAYMENT_BASES, CREDIT_CARD)
     buttons = {n: b for n, b in CARD_BUTTONS.items() if n in bases}
@@ -379,4 +389,24 @@ def card_payment_fields(snapshot: Snapshot, base_movement: str = "") -> dict:
         "account_currencies": {
             a.name: a.currency.name for a in snapshot.accounts.values() if not a.currency.is_base_currency
         },
+        "card_closings": card_closings(snapshot),
+    }
+
+
+def card_closings(snapshot: Snapshot) -> dict[str, dict[str, str]]:
+    """
+    The closing date of each statement month of each credit card, from the month before the
+    first one of the ledger to the one after today's: the card payment form picks the last one
+    closed before the date of a payment as its statement by default.
+    """
+    dates = snapshot.all_rows.move_date
+    first = add_months(min([*([str(dates.min())[:7]] if len(dates) else []), snapshot.today.strftime("%Y-%m")]), -1)
+    last = add_months(snapshot.today.strftime("%Y-%m"), 1)
+    months = []
+    while first <= last:
+        months.append(first)
+        first = next_month(first)
+    return {
+        a.name: {m: a.closing_date(m).isoformat() for m in months}
+        for a in snapshot.accounts.values() if isinstance(a, CreditCardAccount)
     }

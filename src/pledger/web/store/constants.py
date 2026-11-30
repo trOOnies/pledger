@@ -66,6 +66,13 @@ INSTALLMENTS_COLUMN = "installments"
 MAX_INSTALLMENTS = 120
 
 
+# Optional column of the ledger CSV, added with the first one: the YYYY-MM statement a card
+# payment or surplus of the Credit Cards tab is of, as set in its form. Empty for the others,
+# and for a payment without one, which is of the last statement closed before its date (see
+# views.statement_check).
+STATEMENT_COLUMN = "statement"
+
+
 # Optional column of the ledger CSV, added with the first one: the cart and bag a movement
 # of the Cart tab is a product of, as `<cart id>/<bag number>` (see CartStore). Empty for the
 # other movements. Those of a cart are only added, edited and deleted from the Cart tab.

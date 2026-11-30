@@ -1027,6 +1027,13 @@ They are added, edited and deleted from the Credit Cards tab only (or
 `/api/credit-cards/payments`), picking the base movement, the card and the other account. The Ledger tab
 shows them with a 💳 linking there. The **Credit card** filter, next to the month one, shows the whole tab for one card (all but the statement closing dates).
 
+**Statement.** Each payment or surplus says which statement (`YYYY-MM`) it is of, kept in an
+optional `statement` column of `ledger.csv`, added with the first one. The form asks for it,
+starting with the last statement the card closed before the date of the payment (its closing date
+shown under it), since with a card closing mid-month the month a payment is of isn't always the one
+its date suggests. The API takes it as `statement`, optional: a payment without one (as the older
+ones) is of the last statement closed before its date. The movements show it next to the comment.
+
 **Installments.** A movement of the Ledger tab crediting a credit card can be in **installments**
 (1 by default, up to 120), kept in an optional `installments` column of `ledger.csv`, added with the
 first one (empty is 1). The card is charged the whole amount on its date all the same; the
@@ -1042,8 +1049,8 @@ the movements of the cards in the month picked, the initial ones included.
 **Owed vs statements.** The tab also checks, as of today, that what is owed on each card is what is
 still to pay of its statements: the installments of the statements not closed yet, and of the last
 closed one if nothing was paid since it closed. It warns about a card where they differ by a unit or
-more, and lists its statements, each against what was debited to the card after it closed (up to
-the next closing), with the difference and its running total; the initial amount comes first,
+more, and lists its statements, each against what was debited to the card for it (the payments set
+to it, and those without a statement after it closed, up to the next closing), with the difference and its running total; the initial amount comes first,
 against what was paid before the first closing. Where the running total jumps and stays, a charge
 is likely missing or wrong, a payment is, or the initial amount leaves out the installments still
 to come of charges made before the ledger starts. A card in another currency isn't checked, since

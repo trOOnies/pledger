@@ -26,6 +26,7 @@ from pledger.web.store import (
 from pledger.web.views import (
     build_credit_cards,
 )
+from pledger.web.views.credit_cards import card_payment_fields
 
 
 class TestCreditCards:
@@ -150,7 +151,7 @@ class TestCreditCards:
         form = client.get("/form/card-payment", params={"base_movement": surplus}).text
         assert f'value="{surplus}" checked' in form
         fields = client.get("/form/accounts", params={"base_movement": surplus}).text  # picking its button
-        assert fields == form.split('<div id="card-account-fields">')[1].split("</div>\n  <label>Amount")[0]
+        assert fields == form.split('<div id="card-account-fields">')[1].split("</div>\n  <label>Statement")[0]
         credit = fields.split('name="acc_credit"')[1].split("</select>")[0]
         assert "<option >Vi</option>" in credit and "Bk" not in credit  # any credit card
         r = client.post("/credit-cards/payments", data={
@@ -158,6 +159,55 @@ class TestCreditCards:
         })
         assert "Surplus of Vi: $10.00" in r.text
         assert rows(paying).iloc[-1]["base_movement"] == surplus
+
+    def test_card_payment_statement(self, paying):
+        store, pay = LedgerStore(paying), "Credit card - Payment"
+        lines = lambda: {ln["statement"]: ln["paid"] for ln in next(
+            c for c in build_credit_cards(store.load())["statement_check"] if c["name"] == "Vi"
+        )["lines"]}
+        # Without one, a payment is of the last statement closed before its date: February's here
+        store.add_card_payment("2026-03-02", pay, "Vi", "Bk", "10")
+        assert "statement" not in rows(paying).columns
+        assert lines()["2026-02"] == 10 and lines()["2026-01"] == 50
+        # Set to January, it counts there, whatever its date
+        store.add_card_payment("2026-03-02", pay, "Vi", "Bk", "7", statement="2026-01")
+        assert rows(paying)["statement"].tolist()[-2:] == ["", "2026-01"]
+        assert lines()["2026-01"] == 57 and lines()["2026-02"] == 10
+        with pytest.raises(ValueError, match="must be a month, YYYY-MM"):
+            store.add_card_payment("2026-03-02", pay, "Vi", "Bk", "7", statement="2026-13")
+        with pytest.raises(ValueError, match="Only a card payment or surplus is of a statement"):
+            store.add("2026-03-02", "Food", "Eq", "Bk", "7", statement="2026-01")
+        # The form keeps it when editing, shows it in the movements, and changes it
+        client = TestClient(create_app(paying))
+        n, row = len(store.load().rows) - 1, store.load().rows.iloc[-1]
+        form = client.get(f"/credit-cards/payments/{n}/edit", params={"fingerprint": row_fingerprint(row)}).text
+        assert 'name="statement" value="2026-01"' in form and "data-touched" in form and "data-card-closings=" in form
+        assert '<span class="badge" title="The statement it is of">2026-01</span>' in client.get("/credit-cards").text
+        r = client.post(f"/credit-cards/payments/{n}/edit", data={
+            "fingerprint": row_fingerprint(row), "move_date": "2026-03-02", "base_movement": pay,
+            "acc_debit": "Vi", "acc_credit": "Bk", "amount": "7", "statement": "2026-02",
+        })
+        assert r.status_code == 200 and rows(paying)["statement"].tolist()[-1] == "2026-02"
+        assert lines()["2026-01"] == 50 and lines()["2026-02"] == 17
+        # And from the form and the API
+        r = client.post("/credit-cards/payments", data={
+            "move_date": "2026-03-02", "base_movement": pay, "acc_debit": "Vi", "acc_credit": "Bk", "amount": "1",
+            "statement": "2026-02",
+        })
+        assert "Paid Vi: $1.00, of the statement of 2026-02" in r.text
+        r = client.post("/api/credit-cards/payments", json={
+            "move_date": "2026-03-02", "base_movement": pay, "acc_debit": "Vi", "acc_credit": "Bk", "amount": 2,
+            "statement": "2026-01",
+        })
+        assert r.status_code == 201 and rows(paying)["statement"].tolist()[-2:] == ["2026-02", "2026-01"]
+
+    def test_card_payment_statement_closings(self, paying):
+        store = LedgerStore(paying)
+        store.set_closing_date("MM", "2026-02", "2026-02-12")
+        closings = card_payment_fields(store.load())["card_closings"]
+        # From the month before the first one of the ledger to the one after today's
+        assert closings["MM"]["2026-02"] == "2026-02-12" and closings["MM"]["2026-03"] == "2026-03-12"
+        assert closings["Vi"]["2026-02"] == "2026-02-28" and min(closings["Vi"]) == "2025-11"  # the ledger starts in 2025-12
 
     def test_credit_cards_tab_without_card_payment_base_movements(self, client):
         assert "The Credit Cards tab needs these base movements" in client.get("/credit-cards").text

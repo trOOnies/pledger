@@ -15,6 +15,7 @@ from pledger.web.store import (
     INSTALLMENTS_COLUMN,
     LOAN_COLLECTED,
     OTHER_AMOUNT,
+    STATEMENT_COLUMN,
     LedgerStore,
     Snapshot,
     StaleRowError,
@@ -735,13 +736,15 @@ def create_card_payment(
     acc_credit: Annotated[str, Form()] = "",
     comment: Annotated[str, Form()] = "",
     amount_card: Annotated[str, Form()] = "",
+    statement: Annotated[str, Form()] = "",
 ):
     values = {
         "move_date": move_date, "base_movement": base_movement, "acc_debit": acc_debit,
         "acc_credit": acc_credit, "amount": amount, "comment": comment, "amount_card": amount_card,
+        "statement": statement,
     }
     try:
-        store.add_card_payment(move_date, base_movement, acc_debit, acc_credit, amount, comment, amount_card)
+        store.add_card_payment(move_date, base_movement, acc_debit, acc_credit, amount, comment, amount_card, statement)
     except ValueError as e:
         return render_card_payment_form(request, store.load(), values, error=str(e))
     # Keep date and base movement to speed up entering similar payments.
@@ -750,6 +753,7 @@ def create_card_payment(
         request, store.load(), keep,
         success=(f"Surplus of {acc_credit}" if base_movement == CARD_SURPLUS else f"Paid {acc_debit}")
         + f": {card_amount_text(store, acc_debit, acc_credit, amount)}"
+        + (f", of the statement of {statement.strip()}" if statement.strip() else "")
         + (" (dated in the future)" if move_date > dt.date.today().isoformat() else ""),
     )
     response.headers["HX-Trigger"] = "credit-cards-changed"
@@ -1366,7 +1370,7 @@ def edit_card_payment_form(request: Request, store: StoreDep, index: int, finger
     """The card payment form filled with a row of the ledger CSV, to edit it."""
     editing, snapshot = editing_of(store, "rows", index, fingerprint)
     row = snapshot.rows.iloc[index]
-    values = {**ledger_values(row), "amount_card": row.get(OTHER_AMOUNT, "")}
+    values = {**ledger_values(row), "amount_card": row.get(OTHER_AMOUNT, ""), "statement": str(row.get(STATEMENT_COLUMN, "")).strip()}
     return render_card_payment_form(request, snapshot, values, editing=editing)
 
 
@@ -1383,14 +1387,18 @@ def edit_card_payment(
     acc_credit: Annotated[str, Form()] = "",
     comment: Annotated[str, Form()] = "",
     amount_card: Annotated[str, Form()] = "",
+    statement: Annotated[str, Form()] = "",
 ):
     values = {
         "move_date": move_date, "base_movement": base_movement, "acc_debit": acc_debit,
         "acc_credit": acc_credit, "amount": amount, "comment": comment, "amount_card": amount_card,
+        "statement": statement,
     }
     editing, _ = editing_of(store, "rows", index, fingerprint)
     try:
-        store.edit_card_payment(index, fingerprint, move_date, base_movement, acc_debit, acc_credit, amount, comment, amount_card)
+        store.edit_card_payment(
+            index, fingerprint, move_date, base_movement, acc_debit, acc_credit, amount, comment, amount_card, statement,
+        )
     except StaleRowError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
     except ValueError as e:

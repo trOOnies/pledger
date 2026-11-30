@@ -13,6 +13,7 @@ from pledger.web.store.constants import (
     INSTALLMENTS_COLUMN,
     INVESTMENT_COLUMN,
     OTHER_AMOUNT,
+    STATEMENT_COLUMN,
 )
 from pledger.web.store.investments import _check_invest, _check_known_investment
 from pledger.web.store.movements import (
@@ -20,6 +21,7 @@ from pledger.web.store.movements import (
     _check_tab,
     _installments_text,
     _movement_row,
+    _statement_text,
 )
 
 
@@ -47,6 +49,7 @@ class MovementStore(StoreBase):
         card_payment: bool = False,
         correction: bool = False,
         installments: str | int = "",
+        statement: str = "",
     ) -> None:
         """
         Validate a new movement and append it to its CSV. With `invest` (from the
@@ -59,7 +62,8 @@ class MovementStore(StoreBase):
         debt base movement with `debt` (from the People tab), one of a card payment base
         movement with `card_payment` (from the Credit Cards tab), a balance correction with
         `correction` (from the Audit tab), else one of the Ledger tab (see _check_tab). It gets the next id of its CSV (see _appended).
-        A charge to a credit card of the Ledger tab can be in `installments` (see INSTALLMENTS_COLUMN).
+        A charge to a credit card of the Ledger tab can be in `installments` (see INSTALLMENTS_COLUMN),
+        and a card payment be of a `statement` month (see STATEMENT_COLUMN).
         """
         snapshot = self.load()
         if card_payment and foreign_card(snapshot, acc_debit, acc_credit):
@@ -74,19 +78,25 @@ class MovementStore(StoreBase):
             if field != "rows" or debt or card_payment or correction:
                 raise ValueError("Only the movements of the Ledger tab can be in installments")
             new_row[INSTALLMENTS_COLUMN] = _installments_text(snapshot, installments, acc_credit)
+        if _statement_text(statement):
+            if not card_payment:
+                raise ValueError("Only a card payment or surplus is of a statement")
+            new_row[STATEMENT_COLUMN] = _statement_text(statement)
         self._append_rows(snapshot, field, [new_row])
 
     def _append_rows(self, snapshot, field: str, new_rows: list[dict]) -> None:
         """
         Check these rows of a CSV of movements, then append them to it together, or none of
-        them. The ledger CSV gets its INSTALLMENTS_COLUMN with the first row that needs it.
+        them. The ledger CSV gets its INSTALLMENTS_COLUMN and STATEMENT_COLUMN with the first row
+        that needs each.
         """
         path, _, prefix = self._movement_file(field)
         frame = getattr(snapshot, field)
-        if field == "rows" and INSTALLMENTS_COLUMN not in frame.columns and any(r.get(INSTALLMENTS_COLUMN) for r in new_rows):
-            self._add_column(path, len(frame), INSTALLMENTS_COLUMN)
-            frame = frame.assign(**{INSTALLMENTS_COLUMN: ""})
-            snapshot = replace(snapshot, rows=frame)
+        for column in (INSTALLMENTS_COLUMN, STATEMENT_COLUMN):
+            if field == "rows" and column not in frame.columns and any(r.get(column) for r in new_rows):
+                self._add_column(path, len(frame), column)
+                frame = frame.assign(**{column: ""})
+                snapshot = replace(snapshot, rows=frame)
         new_rows = self._check_rows(snapshot, field, new_rows)
         self._write_file(self._appended(path, prefix, new_rows, list(frame.columns)))
 
@@ -127,6 +137,7 @@ class MovementStore(StoreBase):
         card_payment: bool = False,
         amount_other: str | None = None,
         installments: str | int = "",
+        statement: str | None = None,
     ) -> None:
         """
         Replace a row of the ledger CSV by position with a movement of the same tab,
@@ -136,7 +147,8 @@ class MovementStore(StoreBase):
         another currency, or a movement of a debt account in another one, has its
         `amount_other` in that currency, its OTHER_AMOUNT (see LinkedStore.edit_card_payment
         and LinkedStore.edit_debt_movement); None keeps the one it has.
-        A movement of the Ledger tab gets its `installments` (see INSTALLMENTS_COLUMN), 1 if empty.
+        A movement of the Ledger tab gets its `installments` (see INSTALLMENTS_COLUMN), 1 if empty,
+        and a card payment its `statement` (see STATEMENT_COLUMN); None keeps the one it has.
         """
         snapshot = self.load()
         current = self.current_row(snapshot, "rows", index, fingerprint)
@@ -163,6 +175,15 @@ class MovementStore(StoreBase):
         )
         if amount_other is not None:
             new_row[OTHER_AMOUNT] = amount_other
+        if statement is not None and (card_payment or _statement_text(statement)):
+            if not card_payment:
+                raise ValueError("Only a card payment or surplus is of a statement")
+            new_row[STATEMENT_COLUMN] = _statement_text(statement)
+            if new_row[STATEMENT_COLUMN] and STATEMENT_COLUMN not in snapshot.rows.columns:
+                snapshot = replace(snapshot, rows=snapshot.rows.assign(**{STATEMENT_COLUMN: ""}))
+                self._add_column(self.settings.ledger_path, len(snapshot.rows), STATEMENT_COLUMN)
+            elif STATEMENT_COLUMN not in snapshot.rows.columns:
+                del new_row[STATEMENT_COLUMN]
         if not (debt or card_payment):
             new_row[INSTALLMENTS_COLUMN] = _installments_text(snapshot, installments, acc_credit)
             if new_row[INSTALLMENTS_COLUMN] and INSTALLMENTS_COLUMN not in snapshot.rows.columns:

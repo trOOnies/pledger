@@ -92,6 +92,7 @@ from pledger.web.store.constants import (
     SERVICE_COLUMN,
     SERVICE_ID,
     SERVICE_MONTH,
+    STATEMENT_COLUMN,
     WORK_COLUMNS,
 )
 from pledger.web.store.conversions import (
@@ -119,7 +120,7 @@ from pledger.web.store.ledger_store import (
 )
 from pledger.web.store.linked_store import foreign_result_account
 from pledger.web.store.movement_store import foreign_card
-from pledger.web.store.movements import cart_of, installments_of
+from pledger.web.store.movements import cart_of, installments_of, statement_of
 from pledger.web.store.services import (
     service_account,
     service_bases,
@@ -222,6 +223,7 @@ __all__ = [
     "SERVICE_COLUMN",
     "SERVICE_ID",
     "SERVICE_MONTH",
+    "STATEMENT_COLUMN",
     "WORK_COLUMNS",
     "Dashboard",
     "DataFile",
@@ -260,6 +262,7 @@ __all__ = [
     "service_months",
     "service_payment_base",
     "services_of",
+    "statement_of",
     "stored_ids",
     "today",
     "value_text",
