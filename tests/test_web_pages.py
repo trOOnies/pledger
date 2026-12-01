@@ -205,8 +205,12 @@ class TestPages:
         r = client.post("/movements", data=form, headers=HTMX)
         assert r.status_code == 200
         assert r.headers["HX-Trigger"] == "ledger-changed"
-        assert "Added Gift: $5.00" in r.text and "(dated in the future)" not in r.text
+        assert "</a> Gift: $5.00" in r.text and "(dated in the future)" not in r.text
         assert len(rows(settings)) == 5
+        # Its ID links to its row in the Ledger tab, in its month
+        ids = re.findall(r'id="movement-L-(\d+)"', client.get("/ledger", params={"month": "2026-02"}).text)
+        new = f"L-{max(map(int, ids))}"  # the newest
+        assert f'Added <a class="id-link" href="/ledger?month=2026-02#movement-{new}" title="Go to this movement">{new}</a> Gift' in r.text
 
     def test_future_date_warns_but_is_saved(self, client, settings, monkeypatch):
         # Within this week (see test_not_after_this_week): a week later, it ends after it
@@ -214,7 +218,7 @@ class TestPages:
         future = (dt.date.today() + dt.timedelta(days=3)).isoformat()
         form = {"move_date": future, "base_movement": "Gift", "acc_debit": "Ca", "acc_credit": "Eq", "amount": "5"}
         r = client.post("/movements", data=form, headers=HTMX)
-        assert "Added Gift: $5.00 (dated in the future)" in r.text
+        assert "</a> Gift: $5.00 (dated in the future)" in r.text
         assert len(rows(settings)) == 5
         # The form warns on the client before submitting
         assert "data-future-warning" in r.text and "This date is in the future" in r.text
@@ -226,7 +230,7 @@ class TestPages:
         assert 'class="msg error"' in r.text and "at most on the last day of this week, 2026-11-29" in r.text
         assert len(rows(settings)) == 4
         r = client.post("/movements", data=form | {"move_date": "2026-11-29"}, headers=HTMX)  # its Sunday
-        assert "Added Gift: $5.00" in r.text and len(rows(settings)) == 5
+        assert "</a> Gift: $5.00" in r.text and len(rows(settings)) == 5
 
     @pytest.mark.parametrize(("amount", "message"), [("-5", "cannot be negative"), ("nan", "Invalid amount")])
     def test_negative_amount_is_blocked(self, client, settings, amount, message):
@@ -830,6 +834,7 @@ class TestEditMovements:
         assert client.get("/movements/2/edit", params={"fingerprint": "x"}).status_code == 409
 
     def test_edit_saves_and_goes_back_to_a_new_movement(self, client, settings):
+        LedgerStore(settings).freeze_ids()
         fp = row_fingerprint(rows(settings).iloc[2])
         form = {
             "fingerprint": fp, "move_date": "2026-01-03", "move_type": "loss", "base_movement": "Food",
@@ -838,6 +843,8 @@ class TestEditMovements:
         r = client.post("/movements/2/edit", data=form, headers=HTMX)
         assert r.status_code == 200 and r.headers["HX-Trigger"] == "ledger-changed"
         assert "Updated" in r.text and "New movement" in r.text
+        # Its ID links to its row in the Ledger tab, in its month
+        assert 'Updated <a class="id-link" href="/ledger?month=2026-01#movement-L-3" title="Go to this movement">L-3</a> Food: $60.00' in r.text
         assert rows(settings).iloc[2]["amount"] == "60.00" and rows(settings).iloc[2]["comment"] == "edited"
         assert len(rows(settings)) == 4
         # The old fingerprint is stale now

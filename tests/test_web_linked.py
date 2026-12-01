@@ -474,7 +474,7 @@ class TestLedgerInOtherCurrencies:
     def test_the_form_and_the_api(self, settings, store):
         client = TestClient(create_app(settings))
         data = {"move_date": "2026-02-02", "move_type": "loss", "base_movement": "Food", "acc_debit": "Eq", "acc_credit": "Ud", "amount": "10"}
-        assert "Added Food: 10.00 USD" in client.post("/movements", data=data).text
+        assert "</a> Food: 10.00 USD" in client.post("/movements", data=data).text
         assert client.post("/api/movements", json={k: v for k, v in data.items() if k != "move_type"}).status_code == 201
         assert len(store.load().conversions) == 2
         page = client.get("/ledger").text

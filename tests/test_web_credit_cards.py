@@ -380,7 +380,7 @@ class TestInstallments:
         body = {"move_date": "2026-01-31", "move_type": "loss", "base_movement": "Food", "acc_debit": "Eq",
                 "acc_credit": "Vi", "amount": "100", "installments": "4"}
         r = client.post("/movements", data=body, headers=HTMX)
-        assert "Added Food: $100.00 in 4 installments" in r.text
+        assert "</a> Food: $100.00 in 4 installments" in r.text
         assert rows(settings)["installments"].tolist()[-1] == "4"
         # Editing it shows them, and can change them
         index = len(rows(settings)) - 1

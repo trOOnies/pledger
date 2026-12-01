@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
+from markupsafe import Markup
 
 from pledger.models import BUILT_IN_DEBTS, INTERMEDIARY, WORK_LOAN, DebtAccount
 from pledger.web.dependencies import StoreDep
@@ -66,6 +67,7 @@ from pledger.web.views import (
     exchange_fields,
     invest_fields,
     invest_filter,
+    ledger_link,
     people_fields,
     setup_context,
     work_form,
@@ -132,9 +134,12 @@ def create_movement(
     account = foreign_result_account(store.load(), base_movement, acc_debit, acc_credit)
     shown = f"{value:,.2f} {account.currency.name}" if account else money(value, store.settings.currency)
     n = int(installments.strip() or 1)
+    snapshot = store.load()
+    added = ledger_id_link(snapshot.ids.get(snapshot.rows.index[-1]), move_date)  # appended last to the ledger CSV
     response = render_form(
-        request, store.load(), keep,
-        success=f"Added {base_movement}: {shown}" + (f" in {n} installments" if n > 1 else "")
+        request, snapshot, keep,
+        success=Markup("Added {}{}: {}").format(added + " " if added else "", base_movement, shown)
+        + (f" in {n} installments" if n > 1 else "")
         + (" (dated in the future)" if move_date > dt.date.today().isoformat() else ""),
     )
     response.headers["HX-Trigger"] = "ledger-changed"
@@ -165,10 +170,17 @@ def editing_of(store: LedgerStore, field: str, index: int, fingerprint: str, url
     return {"index": index, "fingerprint": fingerprint, "id": snapshot.ids.get(ix), "url": url}, snapshot
 
 
-def updated(editing: dict, what: str, move_date: str) -> str:
-    """The success message of an edit."""
+def ledger_id_link(move_id: str | None, move_date: str) -> Markup:
+    """The ID of a movement of the Ledger tab as a link to its row there, for a success message (empty without one)."""
+    if not move_id:
+        return Markup("")
+    return Markup('<a class="id-link" href="{}" title="Go to this movement">{}</a>').format(ledger_link(move_id, move_date), move_id)
+
+
+def updated(editing: dict, what: str, move_date: str) -> Markup:
+    """The success message of an edit: its parts escaped, but an id given as Markup (see ledger_id_link)."""
     future = " (dated in the future)" if move_date > dt.date.today().isoformat() else ""
-    return f"Updated {editing['id'] + ' ' if editing['id'] else ''}{what}{future}"
+    return Markup("Updated {}{}{}").format(editing["id"] + " " if editing["id"] else "", what, future)
 
 
 def copy_values(snapshot: Snapshot, index: int, own: str | None) -> dict:
@@ -254,7 +266,9 @@ def edit_movement(
     except ValueError as e:
         return render_form(request, store.load(), values, error=str(e), editing=editing)
     value = money(float(amount.replace(",", "")), store.settings.currency)
-    response = render_form(request, store.load(), {}, success=updated(editing, f"{base_movement}: {value}", move_date))
+    link = ledger_id_link(editing["id"], move_date)
+    what = Markup("{}: {}").format(base_movement, value)
+    response = render_form(request, store.load(), {}, success=updated({**editing, "id": link}, what, move_date))
     response.headers["HX-Trigger"] = "ledger-changed"
     return response
 
