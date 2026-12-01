@@ -192,9 +192,10 @@ def card_installments(snapshot: Snapshot, cards: list[str], month: str = "") -> 
 def statement_check(snapshot: Snapshot, cards: list[CreditCardAccount]) -> list[dict]:
     """
     Accrued vs paid on each credit card, as of today: what each closed statement accrued (the
-    installments billed in it, see charge_statements) against what the card was debited (paid,
-    refunded...) for it: the debits set to it (see STATEMENT_COLUMN), and those without one
-    after it closed, up to the next closing. With the difference and its running total. The
+    installments billed in it, see charge_statements, less the card's other debits, such as a
+    charge given back: in the statement set to them, see STATEMENT_COLUMN, else of their date)
+    against what was paid for it (CARD_PAYMENT debits): the payments set to it, and those
+    without one after it closed, up to the next closing. With the difference and its running total. The
     initial amount comes first, against what was debited up to the closing of the first
     statement of the ledger (or set to a statement before it), which it pays.
 
@@ -224,8 +225,17 @@ def statement_check(snapshot: Snapshot, cards: list[CreditCardAccount]) -> list[
                 for i, value in enumerate(installments(amount, n)):
                     when = add_months(statement, i)
                     statements[when] = statements.get(when, 0.0) + value
-        # Each debit with the statement it is of, None to go by its date
-        paid = [(date, m.amount, of) for date, m, of in debits if m.acc_debit is card]
+        # Each payment with the statement it is of, None to go by its date; the other debits
+        # (a charge given back...) take off what their statement accrued
+        paid = []
+        for date, m, of in debits:
+            if m.acc_debit is not card:
+                continue
+            if m.move_base.name == CARD_PAYMENT:
+                paid.append((date, m.amount, of))
+            else:
+                when = of or card.statement_month(dt.date.fromisoformat(date))
+                statements[when] = statements.get(when, 0.0) - m.amount
         dates = [*initial.move_date[(initial.acc_debit == card.name) | (initial.acc_credit == card.name)], *(d for d, _, _ in paid)]
         first = [card.statement_month(dt.date.fromisoformat(min(dates)[:10]))] if dates else []
         first = min([*first, *statements]) if first or statements else None

@@ -175,11 +175,11 @@ class TestCreditCards:
         # Without one, a payment is of the last statement closed before its date: February's here
         store.add_card_payment("2026-03-02", pay, "Vi", "Bk", "10")
         assert "statement" not in rows(paying).columns
-        assert lines()["2026-02"] == 10 and lines()["2026-01"] == 50
+        assert lines()["2026-02"] == 10 and lines()["2026-01"] == 0  # the debit of 50 (Move) isn't a payment
         # Set to January, it counts there, whatever its date
         store.add_card_payment("2026-03-02", pay, "Vi", "Bk", "7", statement="2026-01")
         assert rows(paying)["statement"].tolist()[-2:] == ["", "2026-01"]
-        assert lines()["2026-01"] == 57 and lines()["2026-02"] == 10
+        assert lines()["2026-01"] == 7 and lines()["2026-02"] == 10
         with pytest.raises(ValueError, match="must be a month, YYYY-MM"):
             store.add_card_payment("2026-03-02", pay, "Vi", "Bk", "7", statement="2026-13")
         with pytest.raises(ValueError, match="Only a card payment or surplus is of a statement"):
@@ -195,7 +195,7 @@ class TestCreditCards:
             "acc_debit": "Vi", "acc_credit": "Bk", "amount": "7", "statement": "2026-02",
         })
         assert r.status_code == 200 and rows(paying)["statement"].tolist()[-1] == "2026-02"
-        assert lines()["2026-01"] == 50 and lines()["2026-02"] == 17
+        assert lines()["2026-01"] == 0 and lines()["2026-02"] == 17
         # And from the form and the API
         r = client.post("/credit-cards/payments", data={
             "move_date": "2026-03-02", "base_movement": pay, "acc_debit": "Vi", "acc_credit": "Bk", "amount": "1",
@@ -207,6 +207,16 @@ class TestCreditCards:
             "statement": "2026-01",
         })
         assert r.status_code == 201 and rows(paying)["statement"].tolist()[-2:] == ["2026-02", "2026-01"]
+
+    def test_other_debits_take_off_accrued(self, paying):
+        # A charge given back (here Move, a debit of 50 to Vi on 2026-02-05) isn't paid: it
+        # takes off what its statement accrued, that of its date, or the one set to it
+        store = LedgerStore(paying)
+        vi = lambda: next(c for c in build_credit_cards(store.load())["statement_check"] if c["name"] == "Vi")
+        lines = lambda: {ln["statement"]: (ln["accrued"], ln["paid"]) for ln in vi()["lines"]}
+        statement = store.load().accounts["Vi"].statement_month(dt.date(2026, 2, 5))
+        charged = 30 if statement == "2026-01" else 0
+        assert lines()[statement] == (charged - 50, 0) and vi()["paid"] == 0
 
     def test_card_payment_statement_closings(self, paying):
         store = LedgerStore(paying)
@@ -412,9 +422,9 @@ class TestInstallments:
 
     @pytest.mark.parametrize(("paid", "difference"), [("163.33", 0.0), ("150", 13.33), ("180", -16.67)])
     def test_owed_is_checked_against_the_statements(self, settings, store, paid, difference):
+        with_built_in(settings.base_movements_path, transfers=CARD_PAYMENT_YAML)
         store.add_ledger_movement("2026-01-31", "Food", "Eq", "Vi", "100", installments="3")
-        with settings.ledger_path.open("a", encoding="utf-8") as f:
-            f.write(f"2026-02-09;Move;Vi;{paid};Bk;\n")
+        store.add_card_payment("2026-02-09", "Credit card - Payment", "Vi", "Bk", paid)
         check = {c["name"]: c for c in build_credit_cards(store.load())["statement_check"]}
         # Vi: the initial 100 and January's 30 + 33.33, paid in February; still to pay, the other installments
         vi = check["Vi"]

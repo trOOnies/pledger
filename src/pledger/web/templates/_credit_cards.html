@@ -205,7 +205,7 @@
     <h2>Accrued vs paid <small>closed statements, as of today</small></h2>
     <div class="table-scroll">
     <table data-sortable="statement-check">
-      <thead><tr><th>Account</th><th class="num" title="The installments billed in its closed statements, and its initial amount">Accrued</th><th class="num" title="Paid for those statements: the payments set to them, and the ones without a statement by their date">Paid</th><th class="num" title="The last closed statement while it isn't paid yet">Not paid yet</th><th class="num" title="Accrued minus paid, less what isn't paid yet: about zero if the ledger matches the statements">Difference</th><th>Check</th></tr></thead>
+      <thead><tr><th>Account</th><th class="num" title="The installments billed in its closed statements, less its other debits (a charge given back...), and its initial amount">Accrued</th><th class="num" title="Paid for those statements (Credit card - Payment): the payments set to them, and the ones without a statement by their date">Paid</th><th class="num" title="The last closed statement while it isn't paid yet">Not paid yet</th><th class="num" title="Accrued minus paid, less what isn't paid yet: about zero if the ledger matches the statements">Difference</th><th>Check</th></tr></thead>
       <tbody>
       {% for c in statement_check %}
       <tr>
@@ -225,7 +225,7 @@
       <summary>Statements of {{ c.name }}</summary>
       <div class="table-wrap">
         <table data-sortable="statement-check-{{ c.name }}">
-          <thead><tr><th>Statement</th><th>Closes</th><th class="num" title="The installments billed in it: the initial amount on the first row">Accrued</th><th class="num" title="The payments set to it, and the ones without a statement after it closed, up to the next closing (before the first closing, for the initial amount)">Paid</th><th class="num">Difference</th><th class="num" title="The differences up to this statement: where it jumps and stays, a charge or payment is likely missing or wrong">Running</th></tr></thead>
+          <thead><tr><th>Statement</th><th>Closes</th><th class="num" title="The installments billed in it, less the other debits of it (a charge given back...): the initial amount on the first row">Accrued</th><th class="num" title="The payments (Credit card - Payment) set to it, and the ones without a statement after it closed, up to the next closing (before the first closing, for the initial amount)">Paid</th><th class="num">Difference</th><th class="num" title="The differences up to this statement: where it jumps and stays, a charge or payment is likely missing or wrong">Running</th></tr></thead>
           <tbody>
           {% for ln in c.lines %}
           <tr>
