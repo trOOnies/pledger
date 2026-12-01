@@ -145,6 +145,13 @@ class TestCreditCards:
         assert '<select name="month">' in filters and "<option selected>Vi</option>" in filters
         assert "card-filter" not in r.text and 'hx-include="#filters"' in r.text
 
+    def test_paid_is_only_card_payments(self, paying):
+        # The debit of 50 to Vi (Move) isn't a card payment, say a charge given back: not paid
+        assert [a["paid"] for a in build_credit_cards(LedgerStore(paying).load())["accounts"]] == [0.0, 0.0]
+        LedgerStore(paying).add("2026-02-07", "Credit card - Payment", "Vi", "Bk", "10", card_payment=True)
+        data = build_credit_cards(LedgerStore(paying).load())
+        assert [a["paid"] for a in data["accounts"]] == [10.0, 0.0] and data["paid"] == 10.0
+
     def test_card_surplus(self, paying):
         client = TestClient(create_app(paying))
         surplus = "Credit card - Surplus"
@@ -218,7 +225,7 @@ class TestCreditCards:
         assert 'href="/credit-cards" aria-current="page"' in r.text
         assert card_labels(r.text) == ["Charged", "Paid", "Owed"]
         cards = r.text.split('<div class="cards">')[1].split("</div>\n  </div>")[0]
-        # Owed 80 + 20; charged 30 + 20 and paid 50, without the initial 100
+        # Owed 80 + 20; charged 30 + 20, without the initial 100 (the debit of 50 isn't a card payment)
         assert "$100.00" in cards and "$50.00" in cards
         assert '<span class="bar-name">Vi</span>' in r.text
         assert "<strong>Vi</strong></td>\n        <td class=\"muted\">Visa card</td>" in r.text

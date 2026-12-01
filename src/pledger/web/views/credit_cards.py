@@ -39,7 +39,8 @@ def build_credit_cards(snapshot: Snapshot, month: str = "", card: str = "") -> d
     """
     The balance of each credit card account (what we owe on it) as of the end of
     `month` (all the ledger by default), and what was charged to it (credits) and
-    paid (debits) in that month, leaving out the initial movements. Lists the
+    paid (CARD_PAYMENT debits, not other debits such as a charge given back) in
+    that month, leaving out the initial movements. Lists the
     cards with a negative balance (we are owed): rare, so possibly an error. Charts
     the net owed on them at each month end, nominal, real and over equity, and what
     was charged to them in each month, up to `month`. A card in another currency also
@@ -67,7 +68,7 @@ def build_credit_cards(snapshot: Snapshot, month: str = "", card: str = "") -> d
             "description": a.description,
             "currency": a.currency.name,
             "charged": sum(m.amount for m in moves if m.acc_credit is a),
-            "paid": sum(m.amount for m in moves if m.acc_debit is a),
+            "paid": sum(m.amount for m in moves if m.acc_debit is a and m.move_base.name == CARD_PAYMENT),
             "balance": balances.get(a.name, 0.0),
             "own": own_balance(snapshot, a, month),
         }

@@ -28,7 +28,7 @@
   {% endif %}
   <div class="cards">
     <div class="card" title="Charged to the credit cards (credits){% if month %} in {{ month }}{% endif %}"><span class="label">Charged</span><span class="num money">{{ charged | money }}</span></div>
-    <div class="card" title="Paid off the credit cards (debits){% if month %} in {{ month }}{% endif %}"><span class="label">Paid</span><span class="num money">{{ paid | money }}</span></div>
+    <div class="card" title="Paid off the credit cards (Credit card - Payment){% if month %} in {{ month }}{% endif %}"><span class="label">Paid</span><span class="num money">{{ paid | money }}</span></div>
     <div class="card" title="What we owe on the credit cards{% if month %} at the end of {{ month }}{% endif %}"><span class="label">Owed</span><span class="num money {{ 'gain' if owed < 0 }}">{{ owed | money }}</span></div>
   </div>
 
@@ -177,7 +177,7 @@
     <h2>Credit cards</h2>
     <div class="table-scroll">
     <table data-sortable="credit-cards">
-      <thead><tr><th>Account</th><th>Description</th><th>Currency</th><th class="num" title="Charged (credits){% if month %} in {{ month }}{% endif %}">Charged</th><th class="num" title="Paid (debits){% if month %} in {{ month }}{% endif %}">Paid</th><th class="num">Owed</th>{% if has_own %}<th class="num" title="What we owe on a card in another currency, in that currency">In its currency</th>{% endif %}</tr></thead>
+      <thead><tr><th>Account</th><th>Description</th><th>Currency</th><th class="num" title="Charged (credits){% if month %} in {{ month }}{% endif %}">Charged</th><th class="num" title="Paid (Credit card - Payment){% if month %} in {{ month }}{% endif %}">Paid</th><th class="num">Owed</th>{% if has_own %}<th class="num" title="What we owe on a card in another currency, in that currency">In its currency</th>{% endif %}</tr></thead>
       <tbody>
       {% for a in accounts %}
       <tr>
