@@ -12,7 +12,8 @@
       </thead>
       <tbody>
         {% for m in movements %}
-        <tr{% if m.id %} id="{{ row_anchor('movement', m.id) }}"{% endif %}>
+        {% set zero = m.amount | abs < 0.005 %}
+        <tr{% if m.id %} id="{{ row_anchor('movement', m.id) }}"{% endif %}{% if zero %} class="zero" title="An amount of zero: likely missing or a mistake"{% endif %}>
           {{ id_cell(m.id, m.link) }}
           <td class="nowrap">{{ m.date }}</td>
           <td class="base"><span class="badge {{ m.type }}">{{ m.type[0] | upper }}</span> {{ m.base }}</td>

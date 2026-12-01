@@ -212,6 +212,13 @@ class TestPages:
         new = f"L-{max(map(int, ids))}"  # the newest
         assert f'Added <a class="id-link" href="/ledger?month=2026-02#movement-{new}" title="Go to this movement">{new}</a> Gift' in r.text
 
+    def test_zero_amounts_are_highlighted(self, client, settings):
+        with settings.ledger_path.open("a", encoding="utf-8") as f:
+            f.write("2026-02-03;Gift;Ca;0;Eq;forgot the amount\n")
+        text = client.get("/ledger", params={"month": ""}).text  # all of them
+        rows_ = re.findall(r"<tr[^>]*>", text.split("<tbody>")[1].split("</tbody>")[0])
+        assert sum('class="zero"' in r for r in rows_) == 1 and len(rows_) > 1
+
     def test_future_date_warns_but_is_saved(self, client, settings, monkeypatch):
         # Within this week (see test_not_after_this_week): a week later, it ends after it
         monkeypatch.setattr("pledger.web.store.common.today", lambda: dt.date.today() + dt.timedelta(weeks=1))
