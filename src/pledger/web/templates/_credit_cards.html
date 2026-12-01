@@ -20,8 +20,8 @@
   {% if off %}
   <details class="msg warn alert" role="alert">
     <summary>⚠ What was paid on {{ off | map(attribute="name") | join(", ") }} doesn't match what {{ "its" if off | length == 1 else "their" }}
-      statements accrued: <a href="#statement-check">see Accrued vs paid</a>.</summary>
-    <p class="small">What the statements accrue should be paid, but for the last one until you pay it. A gap usually means
+      statements were assigned: <a href="#statement-check">see Assigned vs paid</a>.</summary>
+    <p class="small">What is assigned to the statements should be paid, but for the last one until you pay it. A gap usually means
       a charge missing from the ledger (or with the wrong amount or card), a payment with the wrong amount, or an initial
       amount that leaves out the installments still to come of charges made before the ledger starts.</p>
   </details>
@@ -200,21 +200,21 @@
   <p class="muted small">Credit cards are liquid liabilities: charging them is a credit, paying them a debit.
     Charged and paid leave out the initial amounts.</p>
 
-  {# Accrued vs paid on the statements (views.statement_check), as of today whatever the month #}
+  {# Assigned vs paid on the statements (views.statement_check), as of today whatever the month #}
   <div class="panel" id="statement-check">
-    <h2>Accrued vs paid <small>closed statements, as of today</small></h2>
+    <h2>Assigned vs paid <small>closed statements, as of today</small></h2>
     <div class="table-scroll">
     <table data-sortable="statement-check">
-      <thead><tr><th>Account</th><th class="num" title="The installments billed in its closed statements, less its other debits (a charge given back...), and its initial amount">Accrued</th><th class="num" title="Paid for those statements (Credit card - Payment): the payments set to them, and the ones without a statement by their date">Paid</th><th class="num" title="The last closed statement while it isn't paid yet">Not paid yet</th><th class="num" title="Accrued minus paid, less what isn't paid yet: about zero if the ledger matches the statements">Difference</th><th>Check</th></tr></thead>
+      <thead><tr><th>Account</th><th class="num" title="The installments billed in its closed statements, less its other debits (a charge given back...), and its initial amount">Assigned</th><th class="num" title="Paid for those statements (Credit card - Payment): the payments set to them, and the ones without a statement by their date">Paid</th><th class="num" title="The last closed statement while it isn't paid yet">Not paid yet</th><th class="num" title="Assigned minus paid, less what isn't paid yet: about zero if the ledger matches the statements">Difference</th><th>Check</th></tr></thead>
       <tbody>
       {% for c in statement_check %}
       <tr>
         <td class="nowrap"><strong>{{ c.name }}</strong></td>
-        <td class="num money" data-sort="{{ c.accrued }}">{{ c.accrued | money }}</td>
+        <td class="num money" data-sort="{{ c.assigned }}">{{ c.assigned | money }}</td>
         <td class="num money" data-sort="{{ c.paid }}">{{ c.paid | money }}</td>
         <td class="num money" data-sort="{{ c.unpaid }}">{{ c.unpaid | money }}</td>
         <td class="num money {{ 'hint warn' if c.off }}" data-sort="{{ c.difference }}">{{ c.difference | money }}</td>
-        <td>{% if c.off %}<span class="hint warn">⚠ {{ "Paid more than accrued" if c.difference < 0 else "Accrued more than paid" }}</span>{% elif c.foreign %}<span class="muted" title="In another currency: off by the changes in its value">Not checked</span>{% else %}Matches{% endif %}</td>
+        <td>{% if c.off %}<span class="hint warn">⚠ {{ "Paid more than assigned" if c.difference < 0 else "Assigned more than paid" }}</span>{% elif c.foreign %}<span class="muted" title="In another currency: off by the changes in its value">Not checked</span>{% else %}Matches{% endif %}</td>
       </tr>
       {% endfor %}
       </tbody>
@@ -225,13 +225,13 @@
       <summary>Statements of {{ c.name }}</summary>
       <div class="table-wrap">
         <table data-sortable="statement-check-{{ c.name }}">
-          <thead><tr><th>Statement</th><th>Closes</th><th class="num" title="The installments billed in it, less the other debits of it (a charge given back...): the initial amount on the first row">Accrued</th><th class="num" title="The payments (Credit card - Payment) set to it, and the ones without a statement after it closed, up to the next closing (before the first closing, for the initial amount)">Paid</th><th class="num">Difference</th><th class="num" title="The differences up to this statement: where it jumps and stays, a charge or payment is likely missing or wrong">Running</th></tr></thead>
+          <thead><tr><th>Statement</th><th>Closes</th><th class="num" title="The installments billed in it, less the other debits of it (a charge given back...): the initial amount on the first row">Assigned</th><th class="num" title="The payments (Credit card - Payment) set to it, and the ones without a statement after it closed, up to the next closing (before the first closing, for the initial amount)">Paid</th><th class="num">Difference</th><th class="num" title="The differences up to this statement: where it jumps and stays, a charge or payment is likely missing or wrong">Running</th></tr></thead>
           <tbody>
           {% for ln in c.lines %}
           <tr>
             <td class="nowrap">{{ ln.statement }}</td>
             <td class="nowrap {{ 'muted' if ln.set else 'hint warn' }}" {% if not ln.set %}title="Autocompleted: set it below if the card closed on another day"{% endif %}>{{ ln.closes }}</td>
-            <td class="num money" data-sort="{{ ln.accrued }}">{{ ln.accrued | money }}</td>
+            <td class="num money" data-sort="{{ ln.assigned }}">{{ ln.assigned | money }}</td>
             <td class="num money" data-sort="{{ ln.paid }}">{{ ln.paid | money }}</td>
             <td class="num money" data-sort="{{ ln.difference }}">{{ ln.difference | money }}</td>
             <td class="num money" data-sort="{{ ln.running }}">{{ ln.running | money }}</td>
@@ -242,8 +242,8 @@
       </div>
     </details>
     {% endfor %}
-    <p class="muted small">What each closed statement <strong>accrued</strong> (the installments billed in it, whenever
-      the purchase was) against what was <strong>paid</strong> for it: the payments set to it, and the ones without a
+    <p class="muted small">What was <strong>assigned</strong> to each closed statement (the installments billed in it,
+      whenever the purchase was, less what was given back to the card in it) against what was <strong>paid</strong> for it: the payments set to it, and the ones without a
       statement after it closed, up to the next closing. All of it should be paid but for the last statement until you
       pay it. The running total shows where a gap opens and stays. Statements follow the closing dates below. A card in
       another currency isn't checked: the changes in the value of its currency move its balance.</p>

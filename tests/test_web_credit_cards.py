@@ -208,12 +208,12 @@ class TestCreditCards:
         })
         assert r.status_code == 201 and rows(paying)["statement"].tolist()[-2:] == ["2026-02", "2026-01"]
 
-    def test_other_debits_take_off_accrued(self, paying):
+    def test_other_debits_take_off_assigned(self, paying):
         # A charge given back (here Move, a debit of 50 to Vi on 2026-02-05) isn't paid: it
-        # takes off what its statement accrued, that of its date, or the one set to it
+        # takes off what was assigned to its statement, that of its date, or the one set to it
         store = LedgerStore(paying)
         vi = lambda: next(c for c in build_credit_cards(store.load())["statement_check"] if c["name"] == "Vi")
-        lines = lambda: {ln["statement"]: (ln["accrued"], ln["paid"]) for ln in vi()["lines"]}
+        lines = lambda: {ln["statement"]: (ln["assigned"], ln["paid"]) for ln in vi()["lines"]}
         statement = store.load().accounts["Vi"].statement_month(dt.date(2026, 2, 5))
         charged = 30 if statement == "2026-01" else 0
         assert lines()[statement] == (charged - 50, 0) and vi()["paid"] == 0
@@ -430,17 +430,17 @@ class TestInstallments:
         vi = check["Vi"]
         assert vi["due"] == pytest.approx(66.67) and vi["unpaid"] == 0
         assert vi["difference"] == pytest.approx(difference, abs=1e-6) and vi["off"] == bool(difference)
-        assert [(ln["statement"], round(ln["accrued"], 2), round(ln["paid"], 2), round(ln["running"], 2)) for ln in vi["lines"]] == [
+        assert [(ln["statement"], round(ln["assigned"], 2), round(ln["paid"], 2), round(ln["running"], 2)) for ln in vi["lines"]] == [
             ("2026-01", 63.33, float(paid), difference),
             ("Initial", 100.0, 0.0, 100.0),
         ]
         # MM: its February statement hasn't closed, so all of it is still to pay
         assert check["MM"]["due"] == pytest.approx(20) and not check["MM"]["off"]
-        # Accrued: the initial 100 and January's 63.33, against what was paid for them
-        assert vi["accrued"] == pytest.approx(163.33) and vi["paid"] == pytest.approx(float(paid))
+        # Assigned: the initial 100 and January's 63.33, against what was paid for them
+        assert vi["assigned"] == pytest.approx(163.33) and vi["paid"] == pytest.approx(float(paid))
         page = TestClient(create_app(settings)).get("/credit-cards", params={"month": ""}).text
         assert 'id="statement-check"' in page and ("doesn't match what its" in page) == bool(difference)
-        assert "Accrued vs paid <small>" in page and ("Paid more than accrued" in page) == (difference < 0)
+        assert "Assigned vs paid <small>" in page and ("Paid more than assigned" in page) == (difference < 0)
 
     def test_unpaid_last_statement_is_still_to_pay(self, settings, store):
         data = build_credit_cards(store.load())
