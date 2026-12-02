@@ -479,6 +479,9 @@ class TestLedgerInOtherCurrencies:
         assert len(store.load().conversions) == 2
         page = client.get("/ledger").text
         assert "data-foreign-accounts" in page and "data-amount-prefix" in page
+        # The label, note and decimals of the amount follow its currency (see base.html)
+        assert "data-amount-in hidden" in page and "data-amount-currency" in page and "data-foreign-note hidden" in page
+        assert "The Ledger gets it in ARS" in page
 
     def test_copying_gives_the_account_and_the_amount_back(self, settings, store):
         n = len(store.load().rows)

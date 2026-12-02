@@ -165,6 +165,7 @@ def render_form(request: Request, snapshot: Snapshot, values: dict, **extra):
         {
             "move_types": [t.value for t in MovementType],
             "foreign_accounts": {a.name: a.currency.name for a in snapshot.accounts.values() if is_foreign(a)},
+            "base_currency": snapshot.base_currency.name,
             "credit_cards": [a.name for a in snapshot.accounts.values() if isinstance(a, CreditCardAccount)],
             "max_installments": MAX_INSTALLMENTS,
             "currency": request.app.state.store.settings.currency,

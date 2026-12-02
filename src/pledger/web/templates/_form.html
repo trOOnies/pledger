@@ -14,13 +14,17 @@
   </label>
   {{ type_buttons(move_types, move_type, "/form/bases", "#base-fields") }}
   <div id="base-fields" class="stack">{% include "_base_fields.html" %}</div>
-  <label>Amount
+  {# With data-foreign-accounts, a gain or loss of an account in another currency is in that
+     currency: its prefix, label and note follow the accounts picked (see base.html) #}
+  <label><span>Amount<span data-amount-in hidden> in <span data-amount-currency></span></span></span>
     <span class="money-input">
       <span class="prefix" data-amount-prefix="{{ currency }}">{{ currency }}</span>
       <input name="amount" inputmode="decimal" min="0" value="{{ values.amount }}" placeholder="0.00" required autocomplete="off" data-money>
     </span>
   </label>
-  {% if foreign_accounts and not editing %}<span class="hint">A gain or loss of an account in another currency is in that currency.</span>{% endif %}
+  {% if foreign_accounts and not editing %}<p class="muted small" data-foreign-note hidden><span data-amount-account></span> is in
+    <span data-amount-currency></span> and keeps it so. The Ledger gets it in {{ base_currency }}, at the value of <span data-amount-currency></span>
+    on that date (the last one of the Currencies tab up to then), and revalues it every week after.</p>{% endif %}
   {% if credit_cards %}
   {# Shown (and sent) only while the credit account is a credit card: see base.html #}
   <label data-installments {% if values.acc_credit not in credit_cards %}hidden{% endif %}>

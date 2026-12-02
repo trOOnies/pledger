@@ -563,7 +563,9 @@ value on that date (the last one up to then), pledger adds the movement in the b
 `Fi`, and the `Foreign currency - Sold` or `Bought` conversion between `Fi` and the account, linked to
 it like the ones of the investments (see [Investments](#investments)): deleting one deletes both, and
 their date and amount can't be edited. A base movement with that account fixed can't go through `Fi`:
-it is a single row of the amount in the base currency. Transfers stay in the base currency. Its ⧉
+it is a single row of the amount in the base currency. Transfers stay in the base currency. Once
+such an account is picked, the form names its currency in the prefix and label of the amount (*Amount
+in USD*, up to 4 decimals, like a conversion), with a note of how the Ledger gets it. Its ⧉
 button fills the form in with the account and the amount in its currency.
 
 #### Conversions
