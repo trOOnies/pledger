@@ -12,7 +12,8 @@ def assert_accounts(
     base_move_acc,
     move_date,
 ) -> None:
-    assert input_acc == base_move_acc, (
-        f"{ledger_side.value.capitalize()} account must match: "
-        f"{input_acc.name} != {base_move_acc.name} ({move_date})"
-    )
+    if input_acc != base_move_acc:
+        raise ValueError(
+            f"{ledger_side.value.capitalize()} account must match: "
+            f"{input_acc.name} != {base_move_acc.name} ({move_date})"
+        )

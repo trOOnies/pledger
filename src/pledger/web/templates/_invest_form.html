@@ -15,7 +15,7 @@
   {% if not editing and currencies | length > 1 %}
   <div class="pair">
     <label>Amount
-      <input name="amount" inputmode="decimal" min="0" value="{{ values.amount }}" placeholder="0.00" required autocomplete="off" data-money>
+      <input name="amount" inputmode="decimal" data-number value="{{ values.amount }}" placeholder="0.00" required autocomplete="off" data-money>
     </label>
     <label>Currency
       <select name="currency">
@@ -29,7 +29,7 @@
   <label>Amount
     <span class="money-input">
       <span class="prefix">{{ currency }}</span>
-      <input name="amount" inputmode="decimal" min="0" value="{{ values.amount }}" placeholder="0.00" required autocomplete="off" data-money>
+      <input name="amount" inputmode="decimal" data-number value="{{ values.amount }}" placeholder="0.00" required autocomplete="off" data-money>
     </span>
   </label>
   {% endif %}

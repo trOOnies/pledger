@@ -27,10 +27,10 @@
   {% if code == base_currency %}
   <span class="money-input">
     <span class="prefix">{{ currency }}</span>
-    <input name="{{ name }}" inputmode="decimal" min="0" value="{{ values[name] }}" placeholder="0.00" required autocomplete="off" data-money>
+    <input name="{{ name }}" inputmode="decimal" data-number value="{{ values[name] }}" placeholder="0.00" required autocomplete="off" data-money>
   </span>
   {% else %}
-  <input name="{{ name }}" inputmode="decimal" min="0" value="{{ values[name] }}" placeholder="0.0000" required autocomplete="off">
+  <input name="{{ name }}" inputmode="decimal" data-number value="{{ values[name] }}" placeholder="0.0000" required autocomplete="off">
   {% endif %}
 </label>
 {% endmacro %}

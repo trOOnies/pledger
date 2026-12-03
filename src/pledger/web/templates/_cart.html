@@ -16,7 +16,7 @@
   <input name="bags-{{ n }}-name" value="{{ p.name }}" placeholder="Product (optional)" autocomplete="off" aria-label="Product">
   <span class="money-input">
     <span class="prefix">{{ currency }}</span>
-    <input name="bags-{{ n }}-amount" inputmode="decimal" min="0" value="{{ p.amount }}" placeholder="0.00" autocomplete="off" aria-label="Amount" data-money>
+    <input name="bags-{{ n }}-amount" inputmode="decimal" data-number value="{{ p.amount }}" placeholder="0.00" autocomplete="off" aria-label="Amount" data-money>
   </span>
   <button type="button" class="icon" title="Remove product" aria-label="Remove this product" data-remove-product>&times;</button>
 </div>

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 import datetime as dt
+import math
 import os
 import re
 from collections.abc import Callable
@@ -31,7 +32,8 @@ from pledger.weeks import Week
 
 def _load_yaml(path: str) -> dict:
     """Load a YAML configuration file."""
-    assert path.endswith(".yaml")
+    if not path.endswith(".yaml"):
+        raise ValueError(f"The file must be a .yaml file: {path}")
     with open(path, "r", encoding="utf-8") as f:
         data = safe_load(f)
     return data
@@ -328,10 +330,11 @@ class Currency:
         data = _load_yaml(path)
 
         currencies = data.get("other_currencies") or []
-        assert all(
+        if not all(
             re.match(r"^[A-Z]{1,10}$", curr["name"])
             for curr in [data["base_currency"], *currencies]
-        ), "Currencies names must be A-Z from 1 to 10 characters each"
+        ):
+            raise ValueError("Currencies names must be A-Z from 1 to 10 characters each")
         names = [curr["name"] for curr in currencies]
         if data["base_currency"]["name"] in names:
             raise ValueError(
@@ -608,8 +611,8 @@ class Account:
             if "initial_amount" not in acc_d:
                 raise ValueError(f"Account {name!r} must have an initial_amount")
             value = acc_d["initial_amount"]
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise ValueError(f"Account {name!r} initial_amount must be a number: {value!r}")  # noqa: TRY004 (a bad config value)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"Account {name!r} initial_amount must be a number: {value!r}")
             return float(value)
 
         def initial_date_of(name: str, acc_d: dict) -> dt.date | None:
@@ -1535,7 +1538,8 @@ class Movement:
         c_loss = self.input_acc_debit.acc_type == AccountType.EQUITY
 
         if self.move_type == MovementType.GAIN:
-            assert c_gain and not c_loss, "Movement type must match"
+            if not (c_gain and not c_loss):
+                raise ValueError("Movement type must match")
             if self.move_base.debit_fixed:
                 assert_accounts(
                     LedgerSide.DEBIT,
@@ -1544,7 +1548,8 @@ class Movement:
                     self.move_date,
                 )
         elif self.move_type == MovementType.LOSS:
-            assert c_loss and not c_gain, "Movement type must match"
+            if not (c_loss and not c_gain):
+                raise ValueError("Movement type must match")
             if self.move_base.credit_fixed:
                 assert_accounts(
                     LedgerSide.CREDIT,
@@ -1553,7 +1558,8 @@ class Movement:
                     self.move_date,
                 )
         elif self.move_type == MovementType.TRANSFER:
-            assert not c_loss and not c_gain, "Movement type must match"
+            if c_loss or c_gain:
+                raise ValueError("Movement type must match")
             if self.move_base.debit_fixed:
                 assert_accounts(
                     LedgerSide.DEBIT,
@@ -1578,10 +1584,11 @@ class Movement:
             if not special:
                 continue
             kind = SPECIAL_LABELS[special].lower()
-            assert SPECIAL_SIDES[special](input_acc), (
-                f"{ledger_side.value.capitalize()} account must be "
-                f"{'an' if kind[0] in 'aeiou' else 'a'} {kind} account: {input_acc.name} is not ({self.move_date})"
-            )
+            if not SPECIAL_SIDES[special](input_acc):
+                raise ValueError(
+                    f"{ledger_side.value.capitalize()} account must be "
+                    f"{'an' if kind[0] in 'aeiou' else 'a'} {kind} account: {input_acc.name} is not ({self.move_date})"
+                )
 
         check_interact(self.input_acc_debit, self.input_acc_credit, self.move_date)
 

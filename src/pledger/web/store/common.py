@@ -249,12 +249,21 @@ def _parse_date(value: str, what: str) -> dt.date | None:
         raise ValueError(f"Invalid {what}: {value!r}") from None
 
 
+# A number as typed: digits with an optional sign and decimals, its thousands grouped by commas
+# or not at all. Not '1,2,3' (123?), '12,50' (a decimal comma, 1250?), '1_000' or '1e3'.
+NUMBER_TEXT = re.compile(r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|[+-]?\.\d+")
+
+
 def _parse_number(amount: str | float, what: str) -> float:
-    """A finite number, from a number or text like '1,234.50'."""
-    try:
-        value = float(str(amount).replace(",", "").strip())
-    except ValueError:
-        raise ValueError(f"Invalid {what}: {amount!r}") from None
+    """A finite number, from a number or text like '1,234.50' (see NUMBER_TEXT)."""
+    if isinstance(amount, bool):
+        raise ValueError(f"Invalid {what}: {amount!r}")  # noqa: TRY004 (a bad value sent)
+    if isinstance(amount, (int, float)):
+        value = float(amount)
+    elif NUMBER_TEXT.fullmatch(text := str(amount).strip()):
+        value = float(text.replace(",", ""))
+    else:
+        raise ValueError(f"Invalid {what}: {amount!r}")
     if not math.isfinite(value):
         raise ValueError(f"Invalid {what}: {amount!r}")
     return value

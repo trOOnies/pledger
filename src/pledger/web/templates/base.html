@@ -355,11 +355,26 @@
       document.querySelectorAll(".line-chart.hover").forEach((c) => c.classList.remove("hover"));
     });
 
+    // Number inputs (data-money, data-number) take a number as typed, like the server (NUMBER_TEXT
+    // of store/common.py): its thousands grouped by commas or not at all, a dot for decimals. Not
+    // 12,50, which would be read as 1,250: the browser asks for it again before sending the form.
+    const NUMBER_PATTERN = String.raw`[+\-]?(\d{1,3}(,\d{3})+|\d+)(\.\d*)?|[+\-]?\.\d+`;
+    const NUMBER_HINT = "A number like 1,234.50: commas only between thousands, a dot for decimals";
+    function initNumberInputs(root) {
+      root.querySelectorAll("input[data-money]:not([pattern]), input[data-number]:not([pattern])").forEach((input) => {
+        input.pattern = NUMBER_PATTERN;
+        input.title ||= NUMBER_HINT;
+      });
+    }
+    initNumberInputs(document);
+    document.addEventListener("htmx:afterSettle", (e) => initNumberInputs(e.detail.elt));
+
     // Money inputs always show two decimals, e.g. 1234.5 -> 1,234.50, or up to the ones
-    // of their data-money (like 4, for amounts that may be in other currencies).
+    // of their data-money (like 4, for amounts that may be in other currencies). Not one
+    // that isn't a number as typed, left for the browser to flag (see NUMBER_PATTERN).
     document.addEventListener("change", (e) => {
       const input = e.target;
-      if (!input.matches("input[data-money]") || !input.value.trim()) return;
+      if (!input.matches("input[data-money]") || !input.value.trim() || input.validity.patternMismatch) return;
       const value = Number(input.value.replace(/,/g, ""));
       if (Number.isFinite(value)) {
         const digits = Math.max(Number(input.dataset.money) || 2, 2);

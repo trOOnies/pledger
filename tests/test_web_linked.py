@@ -497,7 +497,7 @@ class TestLedgerInOtherCurrencies:
         n = len(store.load().rows) - 1
         row = store.load().rows.iloc[n]
         form = TestClient(create_app(settings)).get(f"/movements/{n}/copy", params={"fingerprint": row_fingerprint(row)}).text
-        assert 'name="amount" inputmode="decimal" min="0" value="5.00"' in form
+        assert 'name="amount" inputmode="decimal" data-number value="5.00"' in form
 
 
 class TestBalanceInItsCurrency:

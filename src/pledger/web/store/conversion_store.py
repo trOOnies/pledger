@@ -52,10 +52,7 @@ class ConversionStore(StoreBase):
         if path is None:
             raise ValueError("No conversions CSV is set")
         conversions = concat([snapshot.conversions, DataFrame(new_rows)], ignore_index=True)
-        try:
-            replace(snapshot, conversions=conversions).ledger().check_accounts()
-        except AssertionError as e:
-            raise ValueError(str(e)) from None
+        replace(snapshot, conversions=conversions).ledger().check_accounts()
         self._write_file(self._appended(path, CONVERSION_ID, new_rows, CONVERSION_COLUMNS))
 
     def edit_conversion(
@@ -79,10 +76,7 @@ class ConversionStore(StoreBase):
         new_row = _conversion_row(snapshot, move_date, base_movement, acc_debit, acc_credit, amount_base, amount_other, comment)
         new_row = {col: v for col, v in new_row.items() if col in CONVERSION_COLUMNS}  # keep the other columns
         conversions = _with_row(snapshot.conversions, index, new_row)
-        try:
-            replace(snapshot, conversions=conversions).ledger().check_accounts()
-        except AssertionError as e:
-            raise ValueError(str(e)) from None
+        replace(snapshot, conversions=conversions).ledger().check_accounts()
         self._replace_line(snapshot, "conversions", index, new_row)
 
     def add_exchange(
@@ -148,10 +142,7 @@ class ConversionStore(StoreBase):
         )
         new_rows = [{col: v for col, v in row.items() if col in CONVERSION_COLUMNS} for row in new_rows]  # keep the other columns
         conversions = _with_row(_with_row(snapshot.conversions, first, new_rows[0]), first + 1, new_rows[1])
-        try:
-            replace(snapshot, conversions=conversions).ledger().check_accounts()
-        except AssertionError as e:
-            raise ValueError(str(e)) from None
+        replace(snapshot, conversions=conversions).ledger().check_accounts()
         self._replace_line(snapshot, "conversions", first, new_rows[0])
         self._replace_line(snapshot, "conversions", first + 1, new_rows[1])
         return CROSS_CONVERSION

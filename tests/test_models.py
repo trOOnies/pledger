@@ -177,6 +177,8 @@ class TestAccount:
             ("    initial_amount: lots\n", "initial_amount must be a number"),
             ("    initial_amount: true\n", "initial_amount must be a number"),
             ("    initial_amount:\n", "initial_amount must be a number"),
+            ("    initial_amount: .nan\n", "initial_amount must be a number"),
+            ("    initial_amount: .inf\n", "initial_amount must be a number"),
         ],
     )
     def test_load_yaml_rejects_invalid_fields(self, tmp_path, currencies_yaml, extra, message):
@@ -243,7 +245,7 @@ class TestAccount:
             Account.load_yaml(str(path), *Currency.load_yaml(currencies_yaml))
 
     def test_load_yaml_requires_yaml_extension(self, tmp_path, currencies_yaml):
-        with pytest.raises(AssertionError):
+        with pytest.raises(ValueError):
             Account.load_yaml(str(tmp_path / "accounts.yml"), *Currency.load_yaml(currencies_yaml))
 
 
@@ -721,7 +723,7 @@ class TestCurrency:
     def test_load_yaml_rejects_bad_names(self, tmp_path):
         path = tmp_path / "currencies.yaml"
         path.write_text("base_currency:\n  name: ars\n  description: Pesos\n")
-        with pytest.raises(AssertionError, match="A-Z"):
+        with pytest.raises(ValueError, match="A-Z"):
             Currency.load_yaml(str(path))
 
 
@@ -761,7 +763,7 @@ class TestMovement:
         ],
     )
     def test_movement_type_mismatch(self, accounts, base_movements, base, debit, credit):
-        with pytest.raises(AssertionError, match="Movement type must match"):
+        with pytest.raises(ValueError, match="Movement type must match"):
             self.make(accounts, base_movements, base, debit, credit)
 
     @pytest.mark.parametrize(
@@ -776,7 +778,7 @@ class TestMovement:
     def test_fixed_account_mismatch(
         self, accounts, base_movements, base, debit, credit, side
     ):
-        with pytest.raises(AssertionError, match=f"{side} account must match"):
+        with pytest.raises(ValueError, match=f"{side} account must match"):
             self.make(accounts, base_movements, base, debit, credit)
 
 
@@ -1051,21 +1053,21 @@ class TestSpecialSides:
         buy = MovementBase("Buy", "", None, accounts["Ca"], None, debit_special=INVESTMENT)
         move = Movement("2026-01-01", buy, broker, accounts["Ca"], 1.0)
         assert move.acc_debit is broker
-        with pytest.raises(AssertionError, match="Debit account must be an investment account: Bk is not"):
+        with pytest.raises(ValueError, match="Debit account must be an investment account: Bk is not"):
             Movement("2026-01-01", buy, accounts["Bk"], accounts["Ca"], 1.0)
         sell = MovementBase("Sell", "", None, None, None, credit_special=INVESTMENT)
-        with pytest.raises(AssertionError, match="Credit account must be an investment account: Cc is not"):
+        with pytest.raises(ValueError, match="Credit account must be an investment account: Cc is not"):
             Movement("2026-01-01", sell, accounts["Ca"], accounts["Cc"], 1.0)
 
     def test_movement_requires_a_foreign_currency_account(self, accounts, broker, debts):
         sell = MovementBase("Sell", "", None, None, None, credit_special=FOREIGN_CURRENCY)
         move = Movement("2026-01-01", sell, accounts["Ca"], accounts["Bk"], 1.0)
         assert move.acc_credit is accounts["Bk"]
-        with pytest.raises(AssertionError, match="Credit account must be a foreign currency account: Cc is not"):
+        with pytest.raises(ValueError, match="Credit account must be a foreign currency account: Cc is not"):
             Movement("2026-01-01", sell, accounts["Ca"], accounts["Cc"], 1.0)
         lend = MovementBase("Lend", "", None, None, None, debit_special=FOREIGN_CURRENCY, credit_special=INVESTMENT)
         assert Movement("2026-01-01", lend, accounts["Bk"], broker, 1.0).acc_debit is accounts["Bk"]
-        with pytest.raises(AssertionError, match="Debit account must be a foreign currency account: De is not"):
+        with pytest.raises(ValueError, match="Debit account must be a foreign currency account: De is not"):
             Movement("2026-01-01", lend, debts, broker, 1.0)
 
     @pytest.mark.parametrize("special", [INVESTMENT, CREDIT_CARD, FOREIGN_CURRENCY])

@@ -232,12 +232,12 @@ class TestServices:
         assert "<option >Lo</option>" not in form  # no debt accounts
         # A known value fills in the amount, and can't be replaced
         r = client.get("/services/payment-form", params={"service": "Expenses", "month": "2026-02"})
-        assert 'name="amount" inputmode="decimal" min="0" value="30.00"' in r.text
+        assert 'name="amount" inputmode="decimal" data-number value="30.00"' in r.text
         assert re.search(r'name="set_value" value="true" disabled', r.text)
         assert '<label class="check" aria-disabled="true"' in r.text and "(only for an estimated or empty value)" in r.text
         # Not known: no amount, and it can be made the value
         r = client.get("/services/payment-form", params={"service": "Rent", "month": "2026-02"})
-        assert 'name="amount" inputmode="decimal" min="0" value=""' in r.text and "has no value in 2026-02" in r.text
+        assert 'name="amount" inputmode="decimal" data-number value=""' in r.text and "has no value in 2026-02" in r.text
         assert 'name="set_value" value="true" >' in r.text and "aria-disabled" not in r.text
 
     def test_pay_a_known_value(self, settings, client):
@@ -277,7 +277,7 @@ class TestServices:
         settings.services_path.write_text(SERVICES_HEADER + "2025-12;100;;\n2026-01;100;30;50\n2026-02;estimated;30;\n")
         r = client.get("/services/payment-form", params={"service": "Rent", "month": "2026-02"})
         assert "estimated</span> at\n    <span class=\"money\">$103.00</span>" in r.text  # 100 with inflation
-        assert 'name="amount" inputmode="decimal" min="0" value=""' in r.text
+        assert 'name="amount" inputmode="decimal" data-number value=""' in r.text
         r = client.post("/services/payments", data={
             "service": "Rent", "month": "2026-02", "move_date": "2026-02-10", "acc_credit": "Ca", "amount": "110",
             "set_value": "true",

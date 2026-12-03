@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from pandas import DataFrame, read_csv
@@ -39,7 +40,8 @@ class Ledger:
         Creates a Ledger from a CSV file.
         NOTE: Must use semicolons (';').
         """
-        assert path.endswith(".csv")
+        if not path.endswith(".csv"):
+            raise ValueError(f"The ledger must be a .csv file: {path}")
         df = read_csv(path, usecols=LEDGER_COLUMNS, sep=";")
         return cls.from_dataframe(df, accounts, base_movements)
 
@@ -58,6 +60,9 @@ class Ledger:
             .map(lambda v: 0.0 if isinstance(v, str) and v in {"", "nan"} else float(v))
             .fillna(0.0)
         )
+        infinite = df.amount[~df.amount.map(math.isfinite)]
+        if len(infinite):
+            raise ValueError(f"Invalid amount in the ledger: {infinite.iloc[0]!r}")
 
         # Accounts
         not_seen_accounts = (

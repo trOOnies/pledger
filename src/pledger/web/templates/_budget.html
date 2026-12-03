@@ -18,7 +18,7 @@
         <label>Monthly amount
           <span class="money-input">
             <span class="prefix">{{ currency }}</span>
-            <input name="amount" inputmode="decimal" min="0" value="{{ values.amount }}" placeholder="0.00" required autocomplete="off" data-money>
+            <input name="amount" inputmode="decimal" data-number value="{{ values.amount }}" placeholder="0.00" required autocomplete="off" data-money>
           </span>
         </label>
         <p class="muted small">From {{ month }} on, until you change it: the months before keep their budget.</p>
@@ -43,7 +43,7 @@
         </label>
         <div class="pair">
           <label>Target
-            <input name="target" inputmode="decimal" min="0" value="{{ values.target }}" placeholder="0.00" required autocomplete="off" data-money>
+            <input name="target" inputmode="decimal" data-number value="{{ values.target }}" placeholder="0.00" required autocomplete="off" data-money>
           </label>
           <label><span>Due <em class="optional">(optional)</em></span>
             <input type="date" name="due" value="{{ values.due }}">

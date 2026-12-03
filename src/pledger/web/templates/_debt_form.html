@@ -32,13 +32,13 @@
   <label>Amount{% if foreign_debts %} <em class="optional">({{ "as in the ledger" if editing else "in the currency of the other account" }})</em>{% endif %}
     <span class="money-input">
       <span class="prefix" data-amount-prefix="{{ currency }}">{{ currency }}</span>
-      <input id="debt-amount" name="amount" inputmode="decimal" min="0" value="{{ values.amount }}" placeholder="0.00" required autocomplete="off" data-money="4">
+      <input id="debt-amount" name="amount" inputmode="decimal" data-number value="{{ values.amount }}" placeholder="0.00" required autocomplete="off" data-money="4">
     </span>
   </label>
   {% if foreign_debts %}
   {% set asked = values.amount_debt is defined and values.amount_debt %}
   <label data-debt-own {% if not asked %}hidden{% endif %}><span>Amount in <span data-debt-own-currency>the debt account's currency</span></span>
-    <input id="debt-amount-own" name="amount_debt" inputmode="decimal" min="0" value="{{ values.amount_debt or '' }}" placeholder="0.00" autocomplete="off" data-money="4" {% if not asked %}disabled{% endif %}>
+    <input id="debt-amount-own" name="amount_debt" inputmode="decimal" data-number value="{{ values.amount_debt or '' }}" placeholder="0.00" autocomplete="off" data-money="4" {% if not asked %}disabled{% endif %}>
   </label>
   <span class="hint" data-debt-own {% if not asked %}hidden{% endif %}>{% if editing %}What is owed in the currency of the debt account: it follows it exactly.{% else %}The two accounts are in different currencies: the movement was converted when it was made, so the debt account follows this amount exactly, and the other one the amount above. Any difference with the value of the currencies then is revalued later, in the <a href="/currencies">Currencies</a> tab.{% endif %}</span>
   {% endif %}

@@ -158,7 +158,7 @@ class StoreBase:
                     installments_of(snapshot, row)
             snapshot.ledger().check_accounts()  # validate the whole ledger up front
             snapshot.investment_accounts()
-        except (OSError, KeyError, ValueError, AssertionError) as e:
+        except (OSError, KeyError, ValueError) as e:
             raise LedgerDataError(f"{type(e).__name__}: {e}") from e
         return snapshot
 
@@ -211,7 +211,7 @@ class StoreBase:
         """The daily CPI of the base currency, or None if the currencies can't be read."""
         try:
             base_currency, _ = Currency.load_yaml(str(self.settings.currencies_path))
-        except (OSError, KeyError, ValueError, AssertionError):
+        except (OSError, KeyError, ValueError):
             return None
         return base_currency.customer_price_index
 

@@ -104,7 +104,7 @@ class TestCopyMovement:
         assert "<h2>New movement</h2>" in form and "Edit movement" not in form
         assert 'hx-post="/movements"' in form and 'name="fingerprint"' not in form
         assert f'name="move_date" value="{row.move_date}"' in form
-        assert f'name="amount" inputmode="decimal" min="0" value="{row.amount}"' in form
+        assert f'name="amount" inputmode="decimal" data-number value="{row.amount}"' in form
         assert "Filled in from L-3" in form
 
     def test_a_stale_row_isnt_copied(self, client):

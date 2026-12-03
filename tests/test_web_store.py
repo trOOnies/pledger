@@ -20,6 +20,7 @@ from pledger.web.store import (
     _insert_yaml_entry,
     row_fingerprint,
 )
+from pledger.web.store.common import _parse_number
 from pledger.web.templating import money, quantity
 from pledger.web.views import (
     account_movements,
@@ -697,3 +698,25 @@ class TestAllOrNothing:
         with pytest.raises(ValueError, match="refused"):
             store._append_rows(store.load(), "rows", [{"installments": "3"}])
         assert settings.ledger_path.read_bytes() == before
+
+
+class TestNumbers:
+    """What forms and the API send as amounts: numbers as typed, nothing that could be misread."""
+
+    @pytest.mark.parametrize(("text", "value"), [
+        ("1234.5", 1234.5), ("1,234.50", 1234.5), (" 12 ", 12.0), (".5", 0.5), ("5.", 5.0),
+        ("-1,000", -1000.0), ("+3", 3.0), (2.5, 2.5), (7, 7.0),
+    ])
+    def test_parses(self, text, value):
+        assert _parse_number(text, "amount") == value
+
+    @pytest.mark.parametrize("text", ["12,50", "1,2,3", "1_000", "1e3", "nan", "inf", "", "$5", "1,23.4", True])
+    def test_refuses(self, text):
+        with pytest.raises(ValueError, match="Invalid amount"):
+            _parse_number(text, "amount")
+
+    def test_an_infinite_amount_in_the_ledger_is_refused(self, settings):
+        with settings.ledger_path.open("a", encoding="utf-8") as f:
+            f.write("2026-01-05;Food;Eq;inf;Ca;\n")
+        with pytest.raises(LedgerDataError, match="Invalid amount"):
+            LedgerStore(settings).load()

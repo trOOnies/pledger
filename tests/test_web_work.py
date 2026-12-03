@@ -498,11 +498,11 @@ class TestWorkLoan:
         assert "<h2>Movements of Wo <small>0, all time, but the salaries</small></h2>" in loan
         form = r.text.split('id="collection-form"')[1].split("</form>")[0]
         # The current job's company, with what it owes as the amount, into an account that isn't a debt one
-        assert "<option selected>Globex</option>" in form and 'name="amount" inputmode="decimal" min="0" value="1,280.00"' in form
+        assert "<option selected>Globex</option>" in form and 'name="amount" inputmode="decimal" data-number value="1,280.00"' in form
         assert "(debit of Loan - Collected, from Wo)" in form and "<option >Ca</option>" in form
         assert "<option >Lo</option>" not in form and "<option >Wo</option>" not in form
         acme = client.get("/work/collection-form", params={"company": "Acme"}).text
-        assert "<option selected>Acme</option>" in acme and 'min="0" value=""' in acme  # owes nothing
+        assert "<option selected>Acme</option>" in acme and 'data-number value=""' in acme  # owes nothing
 
     def test_salary_received(self, settings, client):
         r = client.post("/work/collections", data={

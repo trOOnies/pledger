@@ -207,16 +207,13 @@ def _movement_row(
         raise ValueError("Debit and credit accounts must be different")
 
     base = snapshot.base_movements[base_movement]
-    try:
-        Movement(
-            move_date=move_date,
-            move_base=base,
-            input_acc_debit=snapshot.accounts[acc_debit],
-            input_acc_credit=snapshot.accounts[acc_credit],
-            amount=value,
-        )
-    except AssertionError as e:
-        raise ValueError(str(e)) from None
+    Movement(
+        move_date=move_date,
+        move_base=base,
+        input_acc_debit=snapshot.accounts[acc_debit],
+        input_acc_credit=snapshot.accounts[acc_credit],
+        amount=value,
+    )
     if invest:
         _check_free_sides(base, snapshot.accounts[acc_debit], snapshot.accounts[acc_credit])
 

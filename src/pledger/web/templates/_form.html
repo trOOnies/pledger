@@ -19,7 +19,7 @@
   <label><span>Amount<span data-amount-in hidden> in <span data-amount-currency></span></span></span>
     <span class="money-input">
       <span class="prefix" data-amount-prefix="{{ currency }}">{{ currency }}</span>
-      <input name="amount" inputmode="decimal" min="0" value="{{ values.amount }}" placeholder="0.00" required autocomplete="off" data-money>
+      <input name="amount" inputmode="decimal" data-number value="{{ values.amount }}" placeholder="0.00" required autocomplete="off" data-money>
     </span>
   </label>
   {% if foreign_accounts and not editing %}<p class="muted small" data-foreign-note hidden><span data-amount-account></span> is in

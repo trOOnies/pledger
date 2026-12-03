@@ -454,7 +454,7 @@ class TestConversions:
         assert f"Added {CROSS_CONVERSION}: 0.50 USD sold for 0.40 EUR" in r.text
         row = LedgerStore(cross).load().conversions.iloc[2]
         form = client.get("/conversions/2/edit", params={"fingerprint": conversion_fingerprint(row)}, headers=HTMX).text
-        assert '<option selected>Eu</option>' in form and 'name="amount_sold" inputmode="decimal" min="0" value="0.5000"' in form
+        assert '<option selected>Eu</option>' in form and 'name="amount_sold" inputmode="decimal" data-number value="0.5000"' in form
         assert "⇄ C-3" in client.get("/currencies").text
 
     def test_add_exchange_needs_the_base_movement(self, revalued, tmp_path):

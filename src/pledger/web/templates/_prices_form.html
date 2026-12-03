@@ -22,7 +22,7 @@
           <input type="hidden" name="investment" value="{{ r.name }}">
           <span class="money-input">
             <span class="prefix">{{ currency }}</span>
-            <input id="new-price-{{ loop.index }}" name="price" {% if r.last_price %}data-change-from="{{ r.last_price }}"{% endif %} inputmode="decimal" min="0" value="{{ r.value }}" placeholder="0.00" autocomplete="off" aria-label="New price of {{ r.name }} in {{ r.account }}" data-money="6">
+            <input id="new-price-{{ loop.index }}" name="price" {% if r.last_price %}data-change-from="{{ r.last_price }}"{% endif %} inputmode="decimal" data-number value="{{ r.value }}" placeholder="0.00" autocomplete="off" aria-label="New price of {{ r.name }} in {{ r.account }}" data-money="6">
           </span>
         </td>
         <td class="num"><output class="price-change" for="new-price-{{ loop.index }}"></output></td>
