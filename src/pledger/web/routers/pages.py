@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, NamedTuple
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 
 from pledger.enums import CreditorKind, DebtRole
 from pledger.web.dependencies import StoreDep
 from pledger.web.store import LedgerDataError
 from pledger.web.templating import (
+    NAV,
     is_partial,
     remember_month,
     remembered_month,
@@ -28,7 +30,6 @@ from pledger.web.templating import (
     render_prices_form,
     render_service_form,
     render_service_payment_form,
-    NAV,
     templates,
 )
 from pledger.web.views import (
@@ -49,6 +50,7 @@ from pledger.web.views import (
     conversion_filter,
     expense_months,
     invest_filter,
+    ledger_csv,
     months_of,
     new_movement_buttons,
     price_rows,
@@ -79,6 +81,23 @@ def ledger(
     form = render_form(request, snapshot, {}).body.decode()
     return remember_month(
         templates.TemplateResponse(request, "ledger.html", {**view, "form": form}), month
+    )
+
+
+@router.get("/ledger/export.csv")
+def ledger_export(
+    request: Request, store: StoreDep, month: str | None = None, account: str = "",
+    initial: bool = False, base: str = "", q: str = "", editable: bool = False,
+):
+    """The movements of the Ledger tab with these filters (those of the page), as a CSV."""
+    snapshot = store.load()
+    month = remembered_month(request, month, months_of(snapshot))
+    view = build_view(snapshot, month, account, initial, base, q, editable)
+    parts = ["ledger", month, account, base, "search" if q.strip() else ""]
+    name = "-".join(re.sub(r"[^\w.-]+", "_", p) for p in parts if p)
+    return Response(
+        ledger_csv(view), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}.csv"'},
     )
 
 

@@ -812,6 +812,14 @@
       }
     });
 
+    // Export links (data-export-of="<form id>"): what they download has the filters of that form
+    // as they are when clicked, not as the page was loaded.
+    document.addEventListener("click", (e) => {
+      const link = e.target.closest?.("a[data-export-of]");
+      const form = link && document.getElementById(link.dataset.exportOf);
+      if (form) link.search = new URLSearchParams(new FormData(form)).toString();
+    });
+
     // Edit and copy buttons (data-scroll-to="<form id>"): once their form is filled in, it is
     // brought into view, its first field focused, so the keyboard follows too.
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");

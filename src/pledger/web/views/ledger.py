@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import shlex
 
 from pledger.web.store import Snapshot
@@ -31,6 +33,22 @@ def matches(movement: dict, terms: list[str]) -> bool:
     return all(t in text for t in terms)
 
 
+LEDGER_EXPORT_COLUMNS = ["id", "date", "base_movement", "type", "debit", "amount", "credit", "comment"]
+
+
+def ledger_csv(view: dict) -> str:
+    """The movements of a view of the Ledger tab (see build_view), as a CSV like the data files: ';', oldest first."""
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, delimiter=";", lineterminator="\n")
+    writer.writerow(LEDGER_EXPORT_COLUMNS)
+    for m in reversed(view["movements"]):
+        writer.writerow([
+            m["id"] or "", m["date"], m["base"], m["type"], m["debit"], f"{m['amount']:.2f}", m["credit"],
+            "" if m["comment"] is None or m["comment"] != m["comment"] else m["comment"],  # NaN: none
+        ])
+    return buffer.getvalue()
+
+
 def build_view(
     snapshot: Snapshot, month: str = "", account: str = "", initial: bool = False, base: str = "",
     q: str = "", editable: bool = False,
@@ -57,7 +75,7 @@ def build_view(
         filtered = filtered.loc[[m["index"] for m in reversed(movements)]]
         ledger = snapshot.ledger(filtered)
     # The balances after each movement are those of the whole ledger, whatever the filters.
-    after = dict(zip(rows.index, snapshot.ledger(rows).running_balances()))
+    after = dict(zip(rows.index, snapshot.ledger().running_balances()))  # rows are all_rows: the ledger of the snapshot
     for m, ix in zip(movements, filtered.index[::-1]):
         m["debit_balance"], m["credit_balance"] = after[ix]
 

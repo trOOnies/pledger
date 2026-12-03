@@ -41,6 +41,9 @@
   <label class="check" title="Only the movements that can be edited here, with the ✎ button">
     <input type="checkbox" name="editable" value="true" {% if editable %}checked{% endif %}> Editable
   </label>
+  {# The movements shown, as a CSV: the filters of the form when clicked (see data-export-of in base.html) #}
+  <a class="button secondary export" href="/ledger/export.csv?{{ request.query_params }}" data-export-of="filters" download
+    title="Download the movements shown, with these filters, as a CSV">Export CSV</a>
 </form>
 
 <div class="layout">

@@ -121,6 +121,7 @@ from pledger.web.views.investments import (
 )
 from pledger.web.views.ledger import (
     build_view,
+    ledger_csv,
     matches,
     search_terms,
 )
@@ -233,6 +234,7 @@ __all__ = [
     "investment_charts",
     "is_closed",
     "last_month_fields",
+    "ledger_csv",
     "ledger_link",
     "ledger_weeks",
     "line_chart",

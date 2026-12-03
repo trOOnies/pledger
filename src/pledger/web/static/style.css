@@ -437,6 +437,9 @@ a.button {
   background: var(--accent); color: var(--accent-text); border: 1px solid var(--accent); font-weight: 600;
 }
 a.button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* A secondary one, e.g. the CSV export of the Ledger's filters, at the end of their row */
+a.button.secondary { background: var(--surface); color: var(--accent); font-weight: 500; }
+.filters a.export { margin-left: auto; align-self: center; padding: .3rem .75rem; }
 button.icon {
   width: auto; padding: 0 .4rem; border: none; background: none;
   color: var(--muted); cursor: pointer; font-size: 1.1rem; line-height: 1;

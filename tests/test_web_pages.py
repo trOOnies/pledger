@@ -971,3 +971,27 @@ class TestAccessibility:
         form = client.get("/ledger").text
         assert 'name="amount" inputmode="decimal" data-number' in form
         assert 'min="0"' not in form  # it does nothing on a text field
+
+
+class TestLedgerExport:
+    def test_the_movements_shown_as_a_csv(self, client):
+        client.app.state.store.freeze_ids()  # as on startup
+        r = client.get("/ledger/export.csv", params={"month": "2026-01"})
+        assert r.headers["content-type"] == "text/csv; charset=utf-8"
+        assert r.headers["content-disposition"] == 'attachment; filename="ledger-2026-01.csv"'
+        lines = r.text.splitlines()
+        assert lines[0] == "id;date;base_movement;type;debit;amount;credit;comment"
+        assert lines[1:] == [
+            "L-1;2026-01-01;Salary;gain;Bk;1000.50;Eq;", "L-2;2026-01-02;Withdraw;transfer;Ca;200.00;Bk;",
+            "L-3;2026-01-03;Food;loss;Eq;50.25;Ca;", "L-4;2026-01-04;Gift;gain;Ca;10.00;Eq;",
+        ]
+
+    def test_with_the_filters_of_the_page(self, client):
+        client.app.state.store.freeze_ids()
+        r = client.get("/ledger/export.csv", params={"month": "", "account": "Ca", "q": "food"})
+        assert r.headers["content-disposition"] == 'attachment; filename="ledger-Ca-search.csv"'
+        assert r.text.splitlines()[1:] == ["L-3;2026-01-03;Food;loss;Eq;50.25;Ca;"]
+
+    def test_the_tab_links_it(self, client):
+        page = client.get("/ledger", params={"account": "Ca"}).text
+        assert 'href="/ledger/export.csv?account=Ca" data-export-of="filters" download' in page
