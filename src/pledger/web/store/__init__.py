@@ -133,6 +133,7 @@ from pledger.web.store.services import (
 from pledger.web.store.settings import (
     Settings,
     allowed_hosts,
+    backups_kept,
 )
 from pledger.web.store.snapshot import (
     Snapshot,
@@ -238,6 +239,7 @@ __all__ = [
     "_parse_amount",
     "_parse_number",
     "allowed_hosts",
+    "backups_kept",
     "cart_of",
     "conversion_fingerprint",
     "conversion_pairs",

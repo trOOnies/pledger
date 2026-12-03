@@ -215,6 +215,7 @@ def settings(accounts_yaml, base_movements_yaml, ledger_csv, currencies_yaml) ->
     return Settings(
         Path(accounts_yaml), Path(base_movements_yaml), Path(ledger_csv), Path(currencies_yaml),
         allowed_hosts=(*LOCAL_HOSTS, "testserver"),  # the host of the TestClient
+        backups_kept=0,  # no automatic backups, but in their tests (see test_web_history.py)
     )
 
 

@@ -22,6 +22,16 @@ from pledger.web.store.constants import (
 )
 
 
+def backups_kept(text: str) -> int:
+    """The number of automatic backups to keep, from PLEDGER_BACKUPS_KEPT: 20 without one, 0 for none."""
+    text = text.strip()
+    if not text:
+        return 20
+    if not text.isdigit():
+        raise ValueError(f"PLEDGER_BACKUPS_KEPT must be a whole number, not {text!r}")
+    return int(text)
+
+
 def allowed_hosts(text: str) -> tuple[str, ...] | None:
     """The comma-separated hosts of PLEDGER_ALLOWED_HOSTS: LOCAL_HOSTS if empty, None (any) if `*`."""
     hosts = tuple(h.strip().lower().strip("[]") for h in text.split(",") if h.strip())
@@ -56,6 +66,7 @@ class Settings:
     dashboard_path: Path | None = None  # None: the dashboard isn't kept (only while running); missing: its default one
     currency: str = "$"
     allowed_hosts: tuple[str, ...] | None = LOCAL_HOSTS  # None: any host
+    backups_kept: int = 20  # the automatic backups kept (see DataStore.auto_backup), the newest
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -87,6 +98,7 @@ class Settings:
             dashboard_path=Path(os.environ.get("PLEDGER_DASHBOARD", "info/dashboard.yaml")),
             currency=os.environ.get("PLEDGER_CURRENCY", "$"),
             allowed_hosts=allowed_hosts(os.environ.get("PLEDGER_ALLOWED_HOSTS", "")),
+            backups_kept=backups_kept(os.environ.get("PLEDGER_BACKUPS_KEPT", "")),
         )
 
     @property

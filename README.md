@@ -185,6 +185,15 @@ their result type, transfers under `transfer`), leaving the rest of each file as
 - The data files missing from the zip are removed (the required ones of startup are created again, empty), so the data is exactly that of the zip. Its other entries, unknown, are left out, and a zip of the data folder itself (`info/accounts.yaml`...) works too.
 - Then, like on startup, the rows without an id get theirs and the missing months and weeks are added as `estimated`.
 
+**Undo and automatic backups.** Each change of the data made while pledger runs, from a page or
+the API, is recorded: a toast offers to **undo** it, and the Data tab lists the last 20, the newest
+undoable (or `POST /api/data/undo`). Undoing puts the files it changed back as they were, unless
+something changed them since (e.g. by hand). The record is kept only while pledger runs; for the
+rest, pledger also **backs up** the data on its own, to `backups/auto-<date and time>.zip`, when it
+starts and with the first change of each day, if the data changed since the last one. It keeps
+the last 20 of them; set `PLEDGER_BACKUPS_KEPT` to keep another number, or `0` for none. Importing
+one goes back to its data.
+
 **Every movement has an id that never changes**, shown in the Ledger tab and the API. The
 rows of the four CSVs of movements keep theirs in a last `id` column: `L-1`, `L-2`… in
 `ledger.csv`, `C-…` in `conversion.csv`, `I-…` in `investment.csv` and `M-…` in

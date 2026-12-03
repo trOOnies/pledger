@@ -68,6 +68,12 @@
     <span id="flash-text" role="alert"></span>
     <button type="button" popovertarget="flash" popovertargetaction="hide" aria-label="Close" title="Close">&times;</button>
   </div>
+  {# The change just made, to undo it (see the undo toast below): until closed or another page #}
+  <div id="undo-toast" class="flash toast" popover="manual">
+    <span id="undo-text"></span>
+    <button type="button" id="undo-button" class="secondary">Undo</button>
+    <button type="button" popovertarget="undo-toast" popovertargetaction="hide" aria-label="Close" title="Close">&times;</button>
+  </div>
   {# What changed without moving the focus, for screen readers: what sorting a table did, the
      message of a form sent (see announce below) #}
   <div id="announcer" class="visually-hidden" role="status"></div>
@@ -280,6 +286,36 @@
     const UNREACHABLE = "Can't reach pledger: is it running? Run make serve to start it again.";
     document.addEventListener("htmx:sendError", () => showFlash(UNREACHABLE));
     document.addEventListener("htmx:timeout", () => showFlash(UNREACHABLE));
+
+    // Undo: a change of the data made from a page (its id in the X-Pledger-Change header, see
+    // app.one_change_at_a_time) shows a toast to undo it, the page then reloaded with the data as it was.
+    const undoToast = document.getElementById("undo-toast");
+    let undoChange = null;
+    document.addEventListener("htmx:afterRequest", (e) => {
+      const id = e.detail.successful && e.detail.xhr?.getResponseHeader("X-Pledger-Change");
+      if (!id) return;
+      undoChange = id;
+      document.getElementById("undo-text").textContent = `${e.detail.xhr.getResponseHeader("X-Pledger-Change-What") || "Saved"}.`;
+      if (!undoToast.matches(":popover-open")) undoToast.showPopover();
+    });
+    document.getElementById("undo-button").addEventListener("click", async () => {
+      const body = new FormData();
+      body.set("change", undoChange);
+      let r;
+      try {
+        r = await fetch("/undo", { method: "POST", body });
+      } catch {
+        showFlash(UNREACHABLE);
+        return;
+      }
+      if (r.ok) {
+        location.reload();
+        return;
+      }
+      undoToast.hidePopover();
+      const detail = await r.json().then((j) => j.detail).catch(() => null);
+      showFlash(detail || `${r.status} ${r.statusText}`);
+    });
 
     // What changed without moving the focus, read out by screen readers: by ariaNotify where
     // there is one, else by the status region (emptied first, so the same message is read again).

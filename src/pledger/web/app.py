@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import logging
 import secrets
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -35,6 +37,7 @@ from pledger.web.routers import (
     work,
 )
 from pledger.web.store import LedgerDataError, LedgerStore, Settings
+from pledger.web.store.history import History, describe, read_files
 from pledger.web.templating import HERE, templates
 
 
@@ -117,16 +120,45 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+# The requests that change data that aren't recorded to undo: stopping, and undoing itself
+NOT_RECORDED = {"/quit", "/undo", "/api/data/undo"}
+
+
 async def one_change_at_a_time(request: Request, call_next):
     """
     Run the requests that change data one at a time. Each reads a data file, changes it and writes
     it back, from a thread of the pool: two at once (two tabs, or a script of the API) could each
-    write over the change of the other.
+    write over the change of the other. Around each, as nothing else changes the files meanwhile:
+    - the first change of a day is preceded by an automatic backup (see DataStore.auto_backup);
+    - what it changed is recorded, to undo it (see History), its id in the X-Pledger-Change header.
     """
     if request.method in SAFE_METHODS:
         return await call_next(request)
-    async with request.app.state.write_lock:
-        return await call_next(request)
+    state, path = request.app.state, request.url.path
+    async with state.write_lock:
+        if path in NOT_RECORDED:
+            return await call_next(request)
+        store = state.store
+        if state.backup_day != dt.date.today():
+            state.backup_day = dt.date.today()
+            await run_in_threadpool(_auto_backup, store)
+        paths = store.data_paths()
+        before = await run_in_threadpool(read_files, paths)
+        response = await call_next(request)
+        if response.status_code < 400:
+            change = await run_in_threadpool(state.history.record, describe(request.method, path), paths, before)
+            if change is not None:
+                response.headers["X-Pledger-Change"] = str(change.id)
+                response.headers["X-Pledger-Change-What"] = change.what
+        return response
+
+
+def _auto_backup(store: LedgerStore) -> None:
+    """An automatic backup, if the data changed since the last one; a failure only warns (see lifespan)."""
+    try:
+        store.auto_backup()
+    except OSError as e:
+        logging.getLogger(__name__).warning("Could not back up the data files: %s", e)
 
 
 async def ledger_data_error(request: Request, exc: LedgerDataError):
@@ -143,6 +175,9 @@ async def lifespan(app: FastAPI):
     # Freeze the ids of the rows added to the CSVs of movements while pledger was off, and
     # add the weeks and months that went by without a value as estimated.
     store = app.state.store
+    # A backup of the data as found, before pledger changes anything
+    _auto_backup(store)
+    app.state.backup_day = dt.date.today()
     for run, what in ((store.freeze_ids, "freeze the ids of the movements"), (store.fill_estimated, "fill in the estimates")):
         try:
             run()
@@ -155,6 +190,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="pledger", lifespan=lifespan)
     app.state.store = LedgerStore(settings or Settings.from_env())
     app.state.write_lock = asyncio.Lock()
+    app.state.history = History()
+    app.state.backup_day = None  # see one_change_at_a_time
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.add_exception_handler(LedgerDataError, ledger_data_error)
     app.middleware("http")(one_change_at_a_time)  # the innermost: after the checks of same_site_only

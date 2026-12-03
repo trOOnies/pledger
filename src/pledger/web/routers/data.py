@@ -22,7 +22,8 @@ def data_page(request: Request, store: LedgerStore, **extra):
     """The Data tab, or only its content for HTMX. It never loads the ledger: it must work when the data doesn't."""
     context = {
         "files": store.data_files(), "backups": store.backups(),
-        "backups_folder": store.backups_folder, **extra,
+        "backups_folder": store.backups_folder, "backups_kept": store.settings.backups_kept,
+        "changes": list(reversed(request.app.state.history.changes)), **extra,
     }
     return templates.TemplateResponse(request, "_data.html" if is_partial(request) else "data.html", context)
 
@@ -94,6 +95,31 @@ def import_data(
     except ValueError as e:
         return data_page(request, store, import_error=str(e))
     return data_page(request, store, result=result)
+
+
+@router.post("/undo", response_class=HTMLResponse)
+def undo(request: Request, store: StoreDep, change: Annotated[int | None, Form()] = None):
+    """
+    Undo the last change of the data files (see History.undo): the page is reloaded to show the
+    data as it was, or the Data tab shown again from it. A change that can't be undone is a 409.
+    """
+    try:
+        undone = request.app.state.history.undo(change)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+    if request.headers.get("HX-Current-URL", "").split("?")[0].endswith("/data"):
+        return data_page(request, store, undo_success=f"Undid: {undone.what}, {', '.join(undone.files)}")
+    return HTMLResponse("", headers={"HX-Refresh": "true"})
+
+
+@api.post("/undo")
+def api_undo(request: Request, change: int | None = None):
+    """Undo the last change of the data files made while pledger runs (of this id, if given): the files it changed, as they were."""
+    try:
+        undone = request.app.state.history.undo(change)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+    return {"undone": undone.id, "what": undone.what, "files": undone.files}
 
 
 @api.get("/export", response_class=Response, responses={200: {"content": {"application/zip": {}}}})

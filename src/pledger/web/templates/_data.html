@@ -32,6 +32,32 @@
     </div>
     {% if result.ignored %}<p class="msg warn">⚠ Left out of the zip, as they aren't data files of pledger: {{ result.ignored | join(", ") }}.</p>{% endif %}
     {% endif %}
+    {% if undo_success %}<p class="msg success">{{ undo_success }}</p>{% endif %}
+    {# What changed the data files while pledger runs (see store.History): the last one can be undone #}
+    <section class="panel">
+      <h2>Recent changes <small>{{ changes | length }}</small></h2>
+      {% if changes %}
+      <p class="muted small">The last changes made while pledger runs, newest first. Undoing the last one puts the files it changed back as they were, if nothing changed them since.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Change</th><th>Files</th><th>Made</th><th data-nosort><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody>
+          {% for c in changes %}
+          <tr>
+            <td>{{ c.what }}</td>
+            <td class="muted small">{{ c.files | join(", ") }}</td>
+            <td class="nowrap muted">{{ c.when.strftime("%H:%M:%S") }}</td>
+            <td>{% if loop.first %}<button type="button" class="secondary" hx-post="/undo" hx-vals='{{ {"change": c.id} | tojson }}' hx-target="#data"
+              hx-confirm="Undo: {{ c.what }}?" aria-label="Undo: {{ c.what }}">Undo</button>{% endif %}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="muted">None yet: each change of the data while pledger runs is listed here, the last one to undo.</p>
+      {% endif %}
+    </section>
     <section class="panel">
       <h2>Data files <small>{{ files | rejectattr("size", "none") | list | length }}</small></h2>
       <div class="table-wrap">
@@ -53,7 +79,7 @@
     <section class="panel">
       <h2>Backups <small>{{ backups | length }}</small></h2>
       {% if backups %}
-      <p class="muted small">Made before each import, in <code>{{ backups_folder }}</code>. Import one to go back to the data it has.</p>
+      <p class="muted small">Made before each import, and on their own (<code>auto-</code>) when pledger starts and with the first change of each day, if the data changed: the last {{ backups_kept }} are kept. In <code>{{ backups_folder }}</code>. Import one to go back to the data it has.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Backup</th><th class="num">Size</th><th>Made</th></tr></thead>
@@ -69,7 +95,7 @@
         </table>
       </div>
       {% else %}
-      <p class="muted">None yet: one is made before each import, in <code>{{ backups_folder }}</code>.</p>
+      <p class="muted">None yet: one is made when pledger starts, with the first change of each day and before each import, in <code>{{ backups_folder }}</code>.</p>
       {% endif %}
     </section>
   </div>

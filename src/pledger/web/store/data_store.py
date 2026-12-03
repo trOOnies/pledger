@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import io
 import re
 import tempfile
@@ -43,6 +44,16 @@ REQUIRED = ("accounts.yaml", "result_types.yaml", "movements/ledger.csv", "curre
 MAX_FILE_SIZE = 50 * 1024 * 1024  # bytes, uncompressed: far more than years of movements
 MAX_TOTAL_SIZE = 200 * 1024 * 1024
 BACKUP_NAME = re.compile(r"[\w.-]+\.zip")
+AUTO_BACKUP_PREFIX = "auto-"  # the backups made by pledger on its own (see DataStore.auto_backup)
+
+
+def _zip_comment(source: Path | bytes) -> bytes | None:
+    """The comment of a zip, of its path or bytes: what its data is, in an export (see export_zip)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(source) if isinstance(source, bytes) else source) as zf:
+            return zf.comment or None
+    except (OSError, zipfile.BadZipFile):
+        return None
 
 
 @dataclass(frozen=True)
@@ -111,13 +122,51 @@ class DataStore(StoreBase):
         return files
 
     def export_zip(self) -> bytes:
-        """The existing data files, as a zip with each one at its name (see ARCHIVE_NAMES)."""
+        """
+        The existing data files, as a zip with each one at its name (see ARCHIVE_NAMES), and as its
+        comment a digest of what they hold (see data_digest): zips of the same data have the same one.
+        """
         buffer = io.BytesIO()
+        digest = hashlib.sha256()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
             for name, path in self.data_paths().items():
                 if path.is_file():
-                    zf.write(path, name)
+                    data = path.read_bytes()
+                    zf.writestr(zipfile.ZipInfo.from_file(path, name), data, zipfile.ZIP_DEFLATED)
+                    digest.update(f"{name}\0{len(data)}\0".encode() + data)
+            zf.comment = f"pledger {digest.hexdigest()}".encode()
         return buffer.getvalue()
+
+    def auto_backup(self) -> Path | None:
+        """
+        Save the data files to a backup, `auto-<date>-<time>.zip`, unless the newest automatic
+        one has the same data, keeping only the newest Settings.backups_kept of them (none with 0).
+        pledger makes one on startup and with the first change of each day. Returns it, if made.
+        """
+        kept = self.settings.backups_kept
+        if kept <= 0:
+            return None
+        data = self.export_zip()
+        autos = sorted(
+            (b for b in self.backups() if b.name.startswith(AUTO_BACKUP_PREFIX)), key=lambda b: b.name, reverse=True,
+        )
+        if autos and _zip_comment(autos[0].path) == _zip_comment(data):
+            return None
+        backup = self._new_backup(AUTO_BACKUP_PREFIX)
+        _atomic_write(backup, data)
+        for old in [b for b in autos if b.path != backup][kept - 1:]:
+            old.path.unlink(missing_ok=True)
+        return backup
+
+    def _new_backup(self, prefix: str) -> Path:
+        """The path of a new backup: its prefix and when, numbered if one of that second exists."""
+        self.backups_folder.mkdir(parents=True, exist_ok=True)
+        backup = self.backups_folder / f"{prefix}{dt.datetime.now():%Y-%m-%d-%H%M%S}.zip"
+        number = 1
+        while backup.exists():
+            number += 1
+            backup = backup.with_name(f"{backup.stem.split('_')[0]}_{number}.zip")
+        return backup
 
     def backups(self) -> list[DataFile]:
         """The backups made before the imports, newest first."""
@@ -209,13 +258,8 @@ class DataStore(StoreBase):
         files, ignored = self._read_zip(data)
         self._check_loads(files)
 
-        self.backups_folder.mkdir(parents=True, exist_ok=True)
-        backup = self.backups_folder / f"before-import-{dt.datetime.now():%Y-%m-%d-%H%M%S}.zip"
-        number = 1
-        while backup.exists():
-            number += 1
-            backup = backup.with_name(f"{backup.stem.split('_')[0]}_{number}.zip")
-        backup.write_bytes(self.export_zip())
+        backup = self._new_backup("before-import-")
+        _atomic_write(backup, self.export_zip())
 
         removed = []
         with self._all_or_nothing(*self.data_paths().values()):  # never a mix of old and new files
