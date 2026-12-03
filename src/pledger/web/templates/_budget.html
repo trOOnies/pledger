@@ -57,7 +57,7 @@
   <div class="view">
     <div class="filters">
       <label>Month
-        <input type="month" name="month" value="{{ month }}" hx-get="/budget" hx-target="#budget" hx-trigger="change" hx-push-url="true">
+        <input type="month" id="budget-month" name="month" value="{{ month }}" hx-get="/budget" hx-target="#budget" hx-trigger="change delay:500ms" hx-push-url="true">
       </label>
     </div>
     <div class="cards">
@@ -69,7 +69,7 @@
       <h2>Budgets <small>{{ month }}{% if over %}, {{ over }} over budget{% endif %}</small></h2>
       <div class="table-wrap">
         <table data-sortable="budgets">
-          <thead><tr><th>Base movement</th><th class="num">Budget</th><th class="num">Spent</th><th class="num">Left</th><th class="num">Used</th><th class="budget-bar"></th><th></th></tr></thead>
+          <thead><tr><th>Base movement</th><th class="num">Budget</th><th class="num">Spent</th><th class="num">Left</th><th class="num">Used</th><th class="budget-bar"></th><th data-nosort><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody>
           {% for b in budgets %}
           <tr>
@@ -96,7 +96,7 @@
       <h2>Saving goals <small>{{ goals | length }}</small></h2>
       <div class="table-wrap">
         <table data-sortable="goals">
-          <thead><tr><th>Goal</th><th>Account</th><th class="num">Saved</th><th class="num">Target</th><th class="num">Left</th><th class="num">Reached</th><th class="budget-bar"></th><th>Due</th><th class="num" title="What is left over the months up to the due date">A month</th><th></th></tr></thead>
+          <thead><tr><th>Goal</th><th>Account</th><th class="num">Saved</th><th class="num">Target</th><th class="num">Left</th><th class="num">Reached</th><th class="budget-bar"></th><th>Due</th><th class="num" title="What is left over the months up to the due date">A month</th><th data-nosort><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody>
           {% for g in goals %}
           <tr>

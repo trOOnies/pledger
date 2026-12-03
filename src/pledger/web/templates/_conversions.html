@@ -9,7 +9,7 @@
           <th class="num" title="In the currency of the account not in the base one">Other amount</th>
           <th class="num" title="The value of the other currency in the base one: the amount over the other amount">Rate</th>
           <th class="num" title="The balance of the account in the other currency right after this conversion, in that currency">Balance</th>
-          <th>Comment</th><th></th></tr>
+          <th>Comment</th><th data-nosort><span class="visually-hidden">Actions</span></th></tr>
       </thead>
       <tbody>
         {% for c in conversions %}
@@ -28,8 +28,8 @@
           <td class="muted money">{{ c.comment }}</td>
           <td class="nowrap">
             {% if not c.initial %}
-            {{ edit_button("/conversions/%d/edit" % c.index, c.fingerprint, "conversion-form") }}
-            <button class="icon" title="Delete" aria-label="Delete conversion"
+            {{ edit_button("/conversions/%d/edit" % c.index, c.fingerprint, "conversion-form", ('conversion ' ~ (c.id or c.date))) }}
+            <button class="icon" title="Delete" aria-label="Delete {{ 'conversion ' ~ (c.id or c.date) }}"
               hx-post="/conversions/{{ c.index }}/delete"
               hx-vals='{{ {"fingerprint": c.fingerprint} | tojson }}'
               hx-confirm="Delete {{ c.date }} {{ c.base }} ({{ c.amount | money }}){{ ' and ' ~ (c.pair_id or 'its other row') ~ ', its other half' if c.pair is not none }}?"

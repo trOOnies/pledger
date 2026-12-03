@@ -1,6 +1,7 @@
-{# Editing a movement from its table: the ✎ button of its row, getting its form filled with it. #}
-{% macro edit_button(url, fingerprint, form_id) %}
-<button class="icon edit" title="Edit" aria-label="Edit movement"
+{# Editing a movement from its table: the ✎ button of its row, getting its form filled with it.
+   `name` tells the buttons of the rows apart for screen readers, e.g. "movement L-12". #}
+{% macro edit_button(url, fingerprint, form_id, name="") %}
+<button class="icon edit" title="Edit" aria-label="Edit {{ name or 'movement' }}"
   hx-get="{{ url }}"
   hx-vals='{{ {"fingerprint": fingerprint} | tojson }}'
   hx-target="#{{ form_id }}" hx-swap="outerHTML"
@@ -8,8 +9,8 @@
 {% endmacro %}
 
 {# Copying a movement from its table: the button of its row, getting a new form filled with it. #}
-{% macro copy_button(url, fingerprint, form_id) %}
-<button class="icon edit" title="Copy" aria-label="Copy movement"
+{% macro copy_button(url, fingerprint, form_id, name="") %}
+<button class="icon edit" title="Copy" aria-label="Copy {{ name or 'movement' }}"
   hx-get="{{ url }}"
   hx-vals='{{ {"fingerprint": fingerprint} | tojson }}'
   hx-target="#{{ form_id }}" hx-swap="outerHTML"

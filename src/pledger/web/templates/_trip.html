@@ -78,7 +78,7 @@
       <h2>{{ trip.name }} <small>{{ trip.start }} to {{ trip.end }}, {{ trip.status | lower }}</small></h2>
       <div class="table-wrap">
         <table data-sortable="trip-items">
-          <thead><tr><th>Category</th><th>Description</th><th class="num">Amount</th><th class="num">In {{ base_currency }}</th><th></th></tr></thead>
+          <thead><tr><th>Category</th><th>Description</th><th class="num">Amount</th><th class="num">In {{ base_currency }}</th><th data-nosort><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody>
           {% for i in items %}
           <tr>
@@ -136,7 +136,7 @@
       <h2>All trips <small>{{ trips | length }}</small></h2>
       <div class="table-wrap">
         <table data-sortable="trips">
-          <thead><tr><th>Trip</th><th>Start</th><th>End</th><th>Status</th><th class="num">Planned</th><th class="num">Spent</th><th></th></tr></thead>
+          <thead><tr><th>Trip</th><th>Start</th><th>End</th><th>Status</th><th class="num">Planned</th><th class="num">Spent</th><th data-nosort><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody>
           {% for t in trips %}
           <tr>

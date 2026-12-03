@@ -25,19 +25,21 @@
   </script>
 </head>
 {# A page can fill the height of the window (body class "fill", see style.css), e.g. the Ledger tab #}
-<body class="{% block body_class %}{% endblock %}">
+{# While a form is sent, its submit button is disabled (hx-disabled-elt is inherited): no double sends #}
+<body class="{% block body_class %}{% endblock %}" hx-disabled-elt="find button[type=submit]">
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="/" title="Dashboard" {% if request.url.path == '/' %}aria-current="page"{% endif %}><img src="{{ url_for('static', path='favicon.svg') }}?v={{ static_version('favicon.svg') }}" alt="" width="24" height="24">pledger</a>
-    {# The tabs, in sections that unroll on hover (or focus); the Dashboard tab is the brand #}
+    {# The tabs, in sections that unroll on hover, or by their button (see the nav sections below); the Dashboard tab is the brand #}
     {% set path = request.url.path %}
     {% macro tab(href, label) %}<a href="{{ href }}" {% if path == href %}aria-current="page"{% endif %}>{{ label }}</a>{% endmacro %}
-    <nav>
+    <nav aria-label="Tabs">
       {# See NAV in templating.py, which the Help tab follows too #}
       {% for section, tabs in nav %}
       {% if section %}
       <div class="nav-section {{ 'current' if tabs | selectattr(3, 'equalto', path) | list }}">
-        <button type="button" class="nav-label" aria-haspopup="true">{{ section }}</button>
-        <div class="nav-menu">{% for _, _, label, href in tabs %}{{ tab(href, label) }}{% endfor %}</div>
+        <button type="button" class="nav-label" aria-expanded="false" aria-controls="nav-menu-{{ loop.index }}">{{ section }}</button>
+        <div class="nav-menu" id="nav-menu-{{ loop.index }}">{% for _, _, label, href in tabs %}{{ tab(href, label) }}{% endfor %}</div>
       </div>
       {% else %}
       {% for _, _, label, href in tabs if href != "/" %}
@@ -66,8 +68,9 @@
     <span id="flash-text" role="alert"></span>
     <button type="button" popovertarget="flash" popovertargetaction="hide" aria-label="Close" title="Close">&times;</button>
   </div>
-  {# What sorting a table did, for screen readers (see the sortable tables below) #}
-  <div id="sort-status" class="visually-hidden" role="status"></div>
+  {# What changed without moving the focus, for screen readers: what sorting a table did, the
+     message of a form sent (see announce below) #}
+  <div id="announcer" class="visually-hidden" role="status"></div>
   {# The Save & Quit confirmation (see the quit button below): a modal of pledger's own #}
   <dialog id="quit-dialog" class="dialog" closedby="any" aria-labelledby="quit-title" aria-describedby="quit-text">
     <form method="dialog">
@@ -97,7 +100,7 @@
       </div>
     </form>
   </dialog>
-  <main>{% block content %}{% endblock %}</main>
+  <main id="main" tabindex="-1">{% block content %}{% endblock %}</main>
   <footer class="site-footer">
     <p>&copy; 2026 Pledger by trOOnies</p>
     <p>Made with Claude Code</p>
@@ -105,42 +108,58 @@
   <script nonce="{{ csp_nonce() }}">
     // Visibility toggle: replace every amount and comment (elements marked .money) with the
     // same fixed mask, keeping the real text aside until they are shown again. Nothing to
-    // hide in an empty comment. Tooltips made of amounts (data-money-title) are masked too.
+    // hide in an empty comment. An amount wrapped in an element of its own (e.g. <strong>)
+    // keeps it: its text is masked inside. Tooltips (data-money-title) and the labels of
+    // charts (data-money-label) made of amounts are masked too.
     const MONEY_MASK = "******";
     const visibility = document.getElementById("visibility");
     const moneyHidden = () => document.documentElement.classList.contains("hide-money");
+    // Each attribute masked: its data- marker, the attribute, and its mask (a chart is still told as one)
+    const MASKED_ATTRIBUTES = [["moneyTitle", "title", MONEY_MASK], ["moneyLabel", "aria-label", "Chart: amounts hidden"]];
+
+    // The element holding the text of an amount: the innermost of a single wrapper
+    function moneyText(el) {
+      while (el.childElementCount === 1 && el.firstElementChild.textContent === el.textContent) el = el.firstElementChild;
+      return el;
+    }
 
     function setMoney(el, text) {
       if (!text.trim()) return;
       if (moneyHidden()) {
         el.dataset.value = text;
-        el.textContent = MONEY_MASK;
+        moneyText(el).textContent = MONEY_MASK;
         el.dataset.masked = "";
       } else {
-        el.textContent = text;
+        moneyText(el).textContent = text;
       }
     }
 
     function maskMoney(root) {
       root.querySelectorAll(".money:not([data-masked])").forEach((el) => setMoney(el, el.textContent));
-      root.querySelectorAll("[data-money-title]:not([data-title-masked])").forEach((el) => {
-        el.dataset.titleValue = el.title;
-        el.title = MONEY_MASK;
-        el.dataset.titleMasked = "";
-      });
+      for (const [key, attribute, mask] of MASKED_ATTRIBUTES) {
+        const marker = key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+        root.querySelectorAll(`[data-${marker}]:not([data-${marker}-masked])`).forEach((el) => {
+          el.dataset[`${key}Value`] = el.getAttribute(attribute) ?? "";
+          el.setAttribute(attribute, mask);
+          el.dataset[`${key}Masked`] = "";
+        });
+      }
     }
 
     function unmaskMoney(root) {
       root.querySelectorAll(".money[data-masked]").forEach((el) => {
-        el.textContent = el.dataset.value;
+        moneyText(el).textContent = el.dataset.value;
         delete el.dataset.value;
         delete el.dataset.masked;
       });
-      root.querySelectorAll("[data-money-title][data-title-masked]").forEach((el) => {
-        el.title = el.dataset.titleValue;
-        delete el.dataset.titleValue;
-        delete el.dataset.titleMasked;
-      });
+      for (const [key, attribute] of MASKED_ATTRIBUTES) {
+        const marker = key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+        root.querySelectorAll(`[data-${marker}][data-${marker}-masked]`).forEach((el) => {
+          el.setAttribute(attribute, el.dataset[`${key}Value`]);
+          delete el.dataset[`${key}Value`];
+          delete el.dataset[`${key}Masked`];
+        });
+      }
     }
 
     function showVisibility() {
@@ -190,6 +209,32 @@
     });
     darkSystem.addEventListener("change", showTheme);
     showTheme();
+    // The sections of tabs of the top bar: disclosure buttons, besides unrolling on hover. A click
+    // (or Enter) unrolls one, closing the others; a click elsewhere, Escape or the focus leaving
+    // it closes it again (Escape gives the focus back to its button).
+    const navLabels = [...document.querySelectorAll(".nav-label")];
+    const closeNav = (except) => navLabels.forEach((b) => { if (b !== except) b.setAttribute("aria-expanded", "false"); });
+    document.addEventListener("click", (e) => {
+      const label = e.target.closest(".nav-label");
+      if (label) {
+        closeNav(label);
+        label.setAttribute("aria-expanded", String(label.getAttribute("aria-expanded") !== "true"));
+      } else if (!e.target.closest(".nav-menu")) {
+        closeNav();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      const open = e.key === "Escape" && navLabels.find((b) => b.getAttribute("aria-expanded") === "true");
+      if (!open) return;
+      const focused = open.parentElement.contains(document.activeElement);
+      open.setAttribute("aria-expanded", "false");
+      if (focused) open.focus();
+    });
+    document.addEventListener("focusout", (e) => {
+      const section = e.target.closest?.(".nav-section");
+      if (section && !section.contains(e.relatedTarget)) section.querySelector(".nav-label").setAttribute("aria-expanded", "false");
+    });
+
     // Confirmation questions (hx-confirm) are asked in a dialog of pledger's own, the request sent
     // once confirmed. Those mentioning an amount (data-confirm-money) mask it too.
     const confirmDialog = document.getElementById("confirm-dialog");
@@ -216,11 +261,54 @@
       if (!flash.matches(":popover-open")) flash.showPopover();
       document.ariaNotify?.(msg);
     }
-    document.addEventListener("htmx:responseError", (e) => {
-      let msg = e.detail.xhr.statusText || "Request failed";
-      try { msg = JSON.parse(e.detail.xhr.responseText).detail || msg; } catch {}
-      showFlash(msg);
+    // What the server said of a failed request: the detail of its JSON (the messages of a list of
+    // them, as FastAPI gives for an invalid form), or its plain text, else the status.
+    function errorMessage(xhr) {
+      const type = xhr.getResponseHeader("content-type") || "";
+      if (type.startsWith("application/json")) {
+        try {
+          const { detail } = JSON.parse(xhr.responseText);
+          if (Array.isArray(detail)) return detail.map((d) => d.msg ?? String(d)).join("; ");
+          if (detail) return String(detail);
+        } catch {}
+      } else if (type.startsWith("text/plain") && xhr.responseText.trim()) {
+        return xhr.responseText.trim();
+      }
+      return `${xhr.status} ${xhr.statusText || "Request failed"}`.trim();
+    }
+    document.addEventListener("htmx:responseError", (e) => showFlash(errorMessage(e.detail.xhr)));
+    const UNREACHABLE = "Can't reach pledger: is it running? Run make serve to start it again.";
+    document.addEventListener("htmx:sendError", () => showFlash(UNREACHABLE));
+    document.addEventListener("htmx:timeout", () => showFlash(UNREACHABLE));
+
+    // What changed without moving the focus, read out by screen readers: by ariaNotify where
+    // there is one, else by the status region (emptied first, so the same message is read again).
+    const announcer = document.getElementById("announcer");
+    function announce(msg) {
+      if (document.ariaNotify) {
+        document.ariaNotify(msg);
+        return;
+      }
+      announcer.textContent = "";
+      requestAnimationFrame(() => { announcer.textContent = msg; });
+    }
+
+    // A form sent is replaced by the server's, with its message: it is read out, and the focus,
+    // lost with the button that sent it, goes back to the form (to the field of an error).
+    document.addEventListener("htmx:afterSettle", (e) => {
+      const root = e.detail.elt;
+      const msg = root.querySelector?.(".msg.error:not([hidden]), .msg.success:not([hidden])");
+      if (!msg) return;
+      announce(msg.textContent.trim().replace(/\s+/g, " "));
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const form = root.matches("form") ? root : root.querySelector("form");
+      const field = form?.querySelector("[aria-invalid=true], input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)");
+      field?.focus({ preventScroll: true });
     });
+
+    // The part of the page being reloaded is busy, for screen readers too
+    document.addEventListener("htmx:beforeRequest", (e) => e.detail.target?.setAttribute("aria-busy", "true"));
+    document.addEventListener("htmx:afterRequest", (e) => e.detail.target?.removeAttribute("aria-busy"));
     // Sortable tables: a header with text becomes a button (a --sort command for its table)
     // that sorts by that column; again to reverse. The order is kept when HTMX re-renders the table.
     const sortState = {};
@@ -260,7 +348,7 @@
       sortState[key] = { col: th.cellIndex, dir: prev && prev.col === th.cellIndex ? -prev.dir : 1 };
       sortTable(table);
       const order = sortState[key].dir > 0 ? "ascending" : "descending";
-      document.getElementById("sort-status").textContent = `Sorted by ${e.source.textContent.trim()}, ${order}`;
+      announce(`Sorted by ${e.source.textContent.trim()}, ${order}`);
     }
 
     function initSortable(root) {
@@ -270,7 +358,7 @@
           table.id ||= `sortable-${++sortTables}`;
           table.addEventListener("command", onSortCommand);
           table.querySelectorAll("thead th").forEach((th) => {
-            if (!th.textContent.trim()) return;
+            if (!th.textContent.trim() || th.hasAttribute("data-nosort")) return;
             const button = document.createElement("button");
             button.type = "button";
             button.className = "sort";
@@ -302,17 +390,35 @@
     document.addEventListener("htmx:afterSettle", (e) => checkFutureDates(e.detail.elt));
 
     // Line chart hover: snap a crosshair, dot and tooltip to the nearest point. A
-    // stacked chart lists the share of each series instead, with no dot.
+    // stacked chart lists the share of each series instead, with no dot. At most once a
+    // frame, however often the pointer moves, with the points of each chart parsed once.
+    const chartPoints = new WeakMap();
+    let hoveredChart = null;
+    let pointerFrame = 0;
+    let lastPointer = null;
     document.addEventListener("pointermove", (e) => {
-      const chart = e.target.closest(".line-chart");
-      document.querySelectorAll(".line-chart.hover").forEach((c) => {
-        if (c !== chart) c.classList.remove("hover");
+      lastPointer = e;
+      pointerFrame ||= requestAnimationFrame(() => {
+        pointerFrame = 0;
+        hoverChart(lastPointer);
       });
+    });
+
+    function hoverChart(e) {
+      const chart = e.target.closest?.(".line-chart") ?? null;
+      if (hoveredChart && hoveredChart !== chart) hoveredChart.classList.remove("hover");
+      hoveredChart = chart;
       if (!chart) return;
       // Coordinates are percentages of the plot area.
       const box = chart.querySelector(".plot").getBoundingClientRect();
       const mx = (100 * (e.clientX - box.left)) / box.width;
-      const points = JSON.parse(chart.dataset.points);
+      // Parsed again if HTMX gave the chart new points
+      let cached = chartPoints.get(chart);
+      if (cached?.text !== chart.dataset.points) {
+        cached = { text: chart.dataset.points, points: JSON.parse(chart.dataset.points) };
+        chartPoints.set(chart, cached);
+      }
+      const points = cached.points;
       const p = points.reduce((a, b) => (Math.abs(b.x - mx) < Math.abs(a.x - mx) ? b : a));
       const y = p.y ?? 50;
       chart.querySelector(".crosshair").setAttribute("transform", `translate(${p.x} 0)`);
@@ -350,8 +456,11 @@
       tip.style.top = `${Math.min(Math.max(y, half), 100 - half)}%`;
       tip.classList.toggle("flip", p.x > 60);
       chart.classList.add("hover");
-    });
+    }
     document.documentElement.addEventListener("pointerleave", () => {
+      cancelAnimationFrame(pointerFrame);
+      pointerFrame = 0;
+      hoveredChart = null;
       document.querySelectorAll(".line-chart.hover").forEach((c) => c.classList.remove("hover"));
     });
 

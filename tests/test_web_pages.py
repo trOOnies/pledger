@@ -40,7 +40,7 @@ class TestPages:
 
     def test_tabs_are_in_sections(self, client):
         header = client.get("/services").text.split("</header>")[0]
-        sections = re.findall(r'<div class="nav-section ?(\w*)">\s*<button[^>]*>(\w+)</button>\s*<div class="nav-menu">(.*?)</div>', header)
+        sections = re.findall(r'<div class="nav-section ?(\w*)">\s*<button[^>]*>(\w+)</button>\s*<div class="nav-menu" id="nav-menu-\d+">(.*?)</div>', header)
         assert [(name, re.findall(r'href="([^"]+)"', menu)) for _, name, menu in sections] == [
             ("Info", ["/accounts", "/currencies", "/results"]),
             ("Revenue", ["/work", "/investments"]),
@@ -941,3 +941,33 @@ class TestLanguage:
         r = client.get(path)
         assert r.headers["Content-Language"] == "en"
         assert '<html lang="en">' in r.text and '<meta http-equiv="content-language" content="en">' in r.text
+
+
+class TestAccessibility:
+    def test_skip_link_and_named_nav(self, client):
+        page = client.get("/ledger").text
+        assert '<a class="skip-link" href="#main">Skip to content</a>' in page and '<main id="main" tabindex="-1">' in page
+        assert '<nav aria-label="Tabs">' in page
+        # The sections of tabs are disclosure buttons, not menus
+        assert "aria-haspopup" not in page
+        controls = re.findall(r'<button type="button" class="nav-label" aria-expanded="false" aria-controls="(nav-menu-\d+)">', page)
+        assert len(controls) == 4 and all(f'<div class="nav-menu" id="{c}">' in page for c in controls)
+
+    def test_submit_buttons_are_disabled_while_sending(self, client):
+        assert 'hx-disabled-elt="find button[type=submit]"' in client.get("/").text
+
+    def test_action_columns_are_named_and_rows_told_apart(self, client):
+        page = client.get("/ledger").text
+        assert '<th data-nosort><span class="visually-hidden">Actions</span></th>' in page
+        assert "<th></th></tr>" not in page
+        labels = re.findall(r'aria-label="(Delete movement [^"]+)"', page)
+        assert labels and len(set(labels)) == len(labels)  # one name each
+
+    def test_dates_typed_dont_send_each_digit(self, client):
+        assert re.search(r'id="budget-month"[^>]*hx-trigger="change delay:500ms"', client.get("/budget").text)
+        assert re.search(r'id="work-month"[^>]*\s+hx-get="/work/form" hx-trigger="change delay:500ms"', client.get("/work").text)
+
+    def test_amount_fields_are_numbers(self, client):
+        form = client.get("/ledger").text
+        assert 'name="amount" inputmode="decimal" data-number' in form
+        assert 'min="0"' not in form  # it does nothing on a text field

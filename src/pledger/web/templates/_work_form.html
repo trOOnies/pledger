@@ -9,8 +9,8 @@
     Fill in from {{ form.autofill.month }}</button>
   {% endif %}
   <label>Month
-    <input type="month" name="month" value="{{ v.month }}" placeholder="YYYY-MM" required
-      hx-get="/work/form" hx-trigger="change" hx-target="#work-form" hx-swap="outerHTML">
+    <input type="month" id="work-month" name="month" value="{{ v.month }}" placeholder="YYYY-MM" required
+      hx-get="/work/form" hx-trigger="change delay:500ms" hx-target="#work-form" hx-swap="outerHTML">
   </label>
   <div class="pair">
     <label>Company

@@ -188,7 +188,7 @@ class TestBuiltInBaseMovements:
         assert len(rows(settings)) == 5
         # The ledger shows a lock instead of the delete button
         index = client.get("/ledger").text
-        assert index.count('aria-label="Delete movement"') == 4
+        assert index.count('aria-label="Delete movement ') == 4
         assert "cannot be deleted by hand" in index
         assert client.get("/api/base-movements").json()[-1] == {
             "name": "Adjust", "description": "Set by pledger", "type": "transfer",

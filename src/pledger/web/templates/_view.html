@@ -8,7 +8,7 @@
         <tr>{{ id_header() }}<th>Date</th><th>Base movement</th><th>Debit</th><th class="num">Amount</th><th>Credit</th>
           <th class="num" title="The balance of the debit account right after this movement">Debit balance</th>
           <th class="num" title="The balance of the credit account right after this movement">Credit balance</th>
-          <th>Comment</th><th></th></tr>
+          <th>Comment</th><th data-nosort><span class="visually-hidden">Actions</span></th></tr>
       </thead>
       <tbody>
         {% for m in movements %}
@@ -32,10 +32,10 @@
             {# The balance corrections and the Differences are added from other tabs, but deleted here #}
             {% if m.correction or not (m.source or m.built_in) %}
             {% if m.editable %}
-            {{ copy_button("/movements/%d/copy" % m.index, m.fingerprint, "movement-form") }}
-            {{ edit_button("/movements/%d/edit" % m.index, m.fingerprint, "movement-form") }}
+            {{ copy_button("/movements/%d/copy" % m.index, m.fingerprint, "movement-form", ('movement ' ~ (m.id or m.date ~ ' ' ~ m.base))) }}
+            {{ edit_button("/movements/%d/edit" % m.index, m.fingerprint, "movement-form", ('movement ' ~ (m.id or m.date ~ ' ' ~ m.base))) }}
             {% endif %}
-            <button class="icon" title="Delete" aria-label="Delete movement"
+            <button class="icon" title="Delete" aria-label="Delete {{ 'movement ' ~ (m.id or m.date ~ ' ' ~ m.base) }}"
               hx-post="/movements/{{ m.index }}/delete"
               hx-vals='{{ {"fingerprint": m.fingerprint} | tojson }}'
               hx-confirm="Delete {{ m.date }} {{ m.base }} ({{ m.amount | money }})?"

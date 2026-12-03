@@ -9,7 +9,7 @@
           <th class="num" title="The total amount of the investment account right after this movement">Account total</th>
           <th class="num" title="The amount of the investment right after this movement">Investment amount</th>
           <th class="num" title="The quantity of the investment right after this movement">Investment quantity</th>
-          <th>Comment</th><th></th></tr>
+          <th>Comment</th><th data-nosort><span class="visually-hidden">Actions</span></th></tr>
       </thead>
       <tbody>
         {% for m in movements %}
@@ -31,8 +31,8 @@
             {% if not m.editable %}
             <span class="muted" title="{{ movement_sources[m.source][1] }}">{{ movement_sources[m.source][0] }}</span>
             {% else %}
-            {{ edit_button("/investments/%s/%d/edit" % ("interest" if m.source == "interest" else "movements", m.index), m.fingerprint, "invest-form") }}
-            <button class="icon" title="Delete" aria-label="Delete movement"
+            {{ edit_button("/investments/%s/%d/edit" % ("interest" if m.source == "interest" else "movements", m.index), m.fingerprint, "invest-form", ('movement ' ~ (m.id or m.date ~ ' ' ~ m.base))) }}
+            <button class="icon" title="Delete" aria-label="Delete {{ 'movement ' ~ (m.id or m.date ~ ' ' ~ m.base) }}"
               hx-post="/investments/{{ 'interest' if m.source == 'interest' else 'movements' }}/{{ m.index }}/delete"
               hx-vals='{{ {"fingerprint": m.fingerprint} | tojson }}'
               hx-confirm="Delete {{ m.date }} {{ m.base }} ({{ m.amount | money }})?"

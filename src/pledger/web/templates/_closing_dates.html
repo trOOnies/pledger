@@ -23,10 +23,10 @@
         {% set vals = {"card": c.name, "month": d.month, "year": closing_year} %}
         <td class="closing {{ 'set' if d.set else 'auto' }}">
           <span class="closing-cell">
-            <input type="date" name="date" value="{{ d.date }}" required
+            <input type="date" id="closing-{{ c.name | replace(' ', '-') }}-{{ d.month }}" name="date" value="{{ d.date }}" required
               aria-label="Closing date of {{ d.month }} of {{ c.name }}"
               title="{{ 'Set by hand' if d.set else ('Autocompleted from the last month set' if c.any_set else 'Autocompleted: the last day of the month') }}"
-              hx-post="/credit-cards/closing-dates" hx-trigger="change" hx-vals='{{ vals | tojson }}'
+              hx-post="/credit-cards/closing-dates" hx-trigger="change delay:500ms" hx-vals='{{ vals | tojson }}'
               hx-target="#closing-dates" hx-swap="outerHTML">
             {% if d.set %}
             <button type="button" class="icon" title="Autocomplete it again" aria-label="Unset the closing date of {{ d.month }} of {{ c.name }}"

@@ -52,7 +52,7 @@
     <h2>Monthly values <small>{{ values | length }} months</small></h2>
     <div class="table-wrap">
       <table data-sortable="service-values">
-        <thead><tr><th>Month</th>{% for c in columns %}<th class="num">{{ c }}</th>{% endfor %}<th></th></tr></thead>
+        <thead><tr><th>Month</th>{% for c in columns %}<th class="num">{{ c }}</th>{% endfor %}<th data-nosort><span class="visually-hidden">Actions</span></th></tr></thead>
         <tbody>
         {% for v in values %}
         <tr>

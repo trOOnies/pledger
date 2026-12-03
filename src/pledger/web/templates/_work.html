@@ -87,7 +87,7 @@
       {% endif %}
       <div class="table-wrap">
       <table data-sortable="salaries">
-        <thead><tr><th>Month</th><th>Company</th><th>Position</th><th class="num">Gross salary</th><th class="num" title="Taxes, contributions... of the gross salary">Deductions</th><th class="num">Net salary</th><th>Received payment date</th><th></th></tr></thead>
+        <thead><tr><th>Month</th><th>Company</th><th>Position</th><th class="num">Gross salary</th><th class="num" title="Taxes, contributions... of the gross salary">Deductions</th><th class="num">Net salary</th><th>Received payment date</th><th data-nosort><span class="visually-hidden">Actions</span></th></tr></thead>
         <tbody>
         {% for row in months %}
         {% set m = row.month %}

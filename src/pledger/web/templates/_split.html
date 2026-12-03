@@ -89,7 +89,7 @@
         <th class="split-add"><button type="button" class="icon" title="Add a person (up to {{ max_others }} besides you)"
           aria-label="Add a person" data-add-person {% if values.others | length >= max_others %}disabled{% endif %}>+</button></th>
         <th class="num" data-sum {% if not values.percentages %}hidden{% endif %} title="Each row must add up to 100%">Total</th>
-        <th></th>
+        <th data-nosort><span class="visually-hidden">Actions</span></th>
       </tr></thead>
       <tbody data-items>
         {% for item in values["items"] %}{{ item_row(loop.index, item) }}{% endfor %}

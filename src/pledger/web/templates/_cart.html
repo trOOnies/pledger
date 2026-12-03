@@ -154,10 +154,10 @@
       <h2>Carts <small>{{ carts | length }}{% if month %} in {{ month }}{% endif %}</small></h2>
       <div class="table-wrap">
         <table data-sortable="carts">
-          <thead><tr><th>Cart</th><th>Date</th><th>Store</th><th>Paid from</th><th class="num">Bags</th><th class="num">Products</th><th class="num">Total</th><th></th></tr></thead>
+          <thead><tr><th>Cart</th><th>Date</th><th>Store</th><th>Paid from</th><th class="num">Bags</th><th class="num">Products</th><th class="num">Total</th><th data-nosort><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody>
           {% for c in carts %}
-          <tr{% if cart and c.id == cart.id %} class="selected"{% endif %}>
+          <tr{% if cart and c.id == cart.id %} class="selected" aria-current="true"{% endif %}>
             <td class="nowrap" data-sort="{{ c.id | int }}"><a href="/cart?cart={{ c.id }}{% if month %}&month={{ month }}{% endif %}" hx-get="/cart" hx-vals='{{ {"cart": c.id, "month": month} | tojson }}' hx-target="#cart" hx-push-url="/cart?cart={{ c.id }}{% if month %}&month={{ month }}{% endif %}">{{ c.id }}</a></td>
             <td class="nowrap">{{ c.date }}</td>
             <td>{{ c.store }}</td>

@@ -78,7 +78,7 @@
     <h3>{{ title }}</h3>
     <div class="table-wrap">
       <table data-sortable="audit-{{ type }}">
-        <thead><tr><th>Account</th><th class="num">Inputted</th><th class="num">Actual</th><th class="num" title="Inputted minus actual">Difference</th><th></th></tr></thead>
+        <thead><tr><th>Account</th><th class="num">Inputted</th><th class="num">Actual</th><th class="num" title="Inputted minus actual">Difference</th><th data-nosort><span class="visually-hidden">Actions</span></th></tr></thead>
         <tbody>
         {% for r in rows %}
         <tr>

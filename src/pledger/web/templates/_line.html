@@ -14,7 +14,7 @@
     {% for t in chart.y_ticks %}<span class="{{ 'money' if money }}" style="top: {{ t.y }}%">{{ t.label }}</span>{% endfor %}
   </div>
   <div class="plot">
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="{{ aria }}">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="{{ aria }}"{% if money %} data-money-label{% endif %}>
       {% for t in chart.y_ticks %}
       <line class="{{ 'axis' if loop.first else 'grid' }}" x1="0" x2="100" y1="{{ t.y }}" y2="{{ t.y }}"/>
       {% endfor %}
@@ -47,7 +47,7 @@
     {% for t in chart.y_ticks %}<span class="{{ 'money' if money }}" style="top: {{ t.y }}%">{{ t.label }}</span>{% endfor %}
   </div>
   <div class="plot">
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="{{ aria }}">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="{{ aria }}"{% if money %} data-money-label{% endif %}>
       {% for t in chart.y_ticks %}
       <line class="{{ 'axis' if t.axis else 'grid' }}" x1="0" x2="100" y1="{{ t.y }}" y2="{{ t.y }}"/>
       {% endfor %}
@@ -76,7 +76,7 @@
     {% for t in chart.y_ticks %}<span class="{{ 'money' if money }}" style="top: {{ t.y }}%">{{ t.label }}</span>{% endfor %}
   </div>
   <div class="plot">
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="{{ aria }}">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="{{ aria }}"{% if money %} data-money-label{% endif %}>
       {% for t in chart.y_ticks %}
       <line class="{{ 'axis' if t.axis else 'grid' }}" x1="0" x2="100" y1="{{ t.y }}" y2="{{ t.y }}"/>
       {% endfor %}
@@ -210,7 +210,7 @@
     {% for t in chart.y_ticks %}<span class="{{ 'money' if money }}" style="top: {{ t.y }}%">{{ t.label }}</span>{% endfor %}
   </div>
   <div class="plot">
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="{{ aria }}">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="{{ aria }}"{% if money %} data-money-label{% endif %}>
       {% for t in chart.y_ticks %}
       <line class="{{ 'axis' if t.axis else 'grid' }}" x1="0" x2="100" y1="{{ t.y }}" y2="{{ t.y }}"/>
       {% endfor %}
