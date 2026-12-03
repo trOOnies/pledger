@@ -62,7 +62,7 @@ class EstimateStore(StoreBase):
         rows = self._rows(path)
         if not rows:
             return
-        dated = sorted((dt.date.fromisoformat(row["date"]), row) for row in rows)
+        dated = sorted(((dt.date.fromisoformat(row["date"]), row) for row in rows), key=lambda t: t[0])
         weeks, new_rows = {Week.of(day) for day, _ in dated}, {}
         week, current = Week.of(dated[0][0]), Week.of(common.today())
         while week <= current:

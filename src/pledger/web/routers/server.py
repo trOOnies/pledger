@@ -32,7 +32,7 @@ def save_and_quit(store: StoreDep, background: BackgroundTasks):
     """
     try:
         store.freeze_ids()
-    except (OSError, ValueError, LedgerDataError) as e:  # quit anyway, like on startup
+    except (OSError, ValueError, KeyError, TypeError, LedgerDataError) as e:  # quit anyway, like on startup
         logging.getLogger(__name__).warning("Could not freeze the ids of the movements: %s", e)
     background.add_task(stop_server)
     return {"ok": True}

@@ -210,6 +210,13 @@ class TestFill(Base):
             pass
         assert "Could not fill in the estimates" in caplog.text
 
+    def test_a_repeated_date_doesnt_stop_startup(self, settings):
+        """Two values on one date are an error of the file the pages show, not a crash on startup."""
+        self.write(settings, "2026-01;1%\n2026-02;1%\n2026-03;1%\n", "2026-02-16;1000\n2026-02-16;1100\n")
+        with TestClient(create_app(settings)) as client:
+            assert client.get("/currencies").status_code in (200, 500)
+        assert "2026-02-23;estimated" in (settings.currencies_path.parent / "currencies.csv").read_text()
+
 
 class TestWeeklyValues(Base):
     """The weekly values of the other currencies, set from the Currencies tab."""

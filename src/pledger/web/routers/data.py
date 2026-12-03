@@ -48,7 +48,7 @@ def import_upload(store: LedgerStore, file: UploadFile) -> ImportResult:
     for run, what in ((store.freeze_ids, "freeze the ids of the movements"), (store.fill_estimated, "fill in the estimates")):
         try:
             run()
-        except (OSError, ValueError, LedgerDataError) as e:  # the pages show what is wrong
+        except (OSError, ValueError, KeyError, TypeError, LedgerDataError) as e:  # the pages show what is wrong
             logging.getLogger(__name__).warning("Could not %s after the import: %s", what, e)
     return result
 
