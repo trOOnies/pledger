@@ -10,7 +10,12 @@ from pandas import read_csv
 
 from pledger.models import ESTIMATED
 from pledger.web.store.base_store import StoreBase
-from pledger.web.store.common import LedgerDataError, _existing, _parse_amount
+from pledger.web.store.common import (
+    LedgerDataError,
+    _atomic_write,
+    _existing,
+    _parse_amount,
+)
 from pledger.weeks import Week
 
 CURRENCY_DATE = "date"  # the column of the dates of the currencies CSV
@@ -96,6 +101,6 @@ class CurrencyStore(StoreBase):
             if before is None:
                 path.unlink()
             else:
-                path.write_bytes(before)
+                _atomic_write(path, before)
             raise ValueError(str(e).removeprefix("ValueError: ")) from None
         return day.isoformat()

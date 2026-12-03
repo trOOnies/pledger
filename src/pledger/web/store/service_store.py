@@ -43,9 +43,11 @@ class ServiceStore(StoreBase):
         if set_value and known:
             raise ValueError(f"The value of {service} in {month} is already known: it isn't replaced by a payment")
         base, debt = service_payment_base(snapshot, service)
-        self.add_debt_movement(move_date, base, debt, acc_credit, amount, service, f"payment of {month}")
-        if set_value:
-            self.set_service_value(month, service, amount)
+        # The payment and the value it sets, or neither: a value refused leaves no payment to repeat
+        with self._all_or_nothing():
+            self.add_debt_movement(move_date, base, debt, acc_credit, amount, service, f"payment of {month}")
+            if set_value:
+                self.set_service_value(month, service, amount)
         return base
 
     def set_service_value(self, month: str, service: str, amount: str | float = "") -> None:

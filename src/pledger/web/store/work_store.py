@@ -71,8 +71,7 @@ class WorkStore(StoreBase):
         )
 
         if not _existing(path) or not path.read_bytes().strip():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(";".join(WORK_COLUMNS) + "\n", encoding="utf-8")
+            _atomic_write(path, ";".join(WORK_COLUMNS) + "\n")
             work = self.load_work()
         months = [m.month for m in work.months]
         if entry.month in months:

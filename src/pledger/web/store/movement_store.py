@@ -92,13 +92,14 @@ class MovementStore(StoreBase):
         """
         path, _, prefix = self._movement_file(field)
         frame = getattr(snapshot, field)
-        for column in (INSTALLMENTS_COLUMN, STATEMENT_COLUMN):
-            if field == "rows" and column not in frame.columns and any(r.get(column) for r in new_rows):
-                self._add_column(path, len(frame), column)
-                frame = frame.assign(**{column: ""})
-                snapshot = replace(snapshot, rows=frame)
-        new_rows = self._check_rows(snapshot, field, new_rows)
-        self._write_file(self._appended(path, prefix, new_rows, list(frame.columns)))
+        with self._all_or_nothing(path):  # a column added for rows refused isn't left behind
+            for column in (INSTALLMENTS_COLUMN, STATEMENT_COLUMN):
+                if field == "rows" and column not in frame.columns and any(r.get(column) for r in new_rows):
+                    self._add_column(path, len(frame), column)
+                    frame = frame.assign(**{column: ""})
+                    snapshot = replace(snapshot, rows=frame)
+            new_rows = self._check_rows(snapshot, field, new_rows)
+            self._write_file(self._appended(path, prefix, new_rows, list(frame.columns)))
 
     def _check_rows(self, snapshot, field: str, new_rows: list[dict]) -> list[dict]:
         """These rows of a CSV of movements fitted to its columns, once the ledger with them checks out, without writing them."""

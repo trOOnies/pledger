@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
@@ -70,6 +71,18 @@ async def same_site_only(request: Request, call_next):
     return await call_next(request)
 
 
+async def one_change_at_a_time(request: Request, call_next):
+    """
+    Run the requests that change data one at a time. Each reads a data file, changes it and writes
+    it back, from a thread of the pool: two at once (two tabs, or a script of the API) could each
+    write over the change of the other.
+    """
+    if request.method in SAFE_METHODS:
+        return await call_next(request)
+    async with request.app.state.write_lock:
+        return await call_next(request)
+
+
 async def ledger_data_error(request: Request, exc: LedgerDataError):
     if request.url.path.startswith("/api/"):
         return JSONResponse({"detail": str(exc)}, status_code=500)
@@ -95,8 +108,10 @@ async def lifespan(app: FastAPI):
 def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="pledger", lifespan=lifespan)
     app.state.store = LedgerStore(settings or Settings.from_env())
+    app.state.write_lock = asyncio.Lock()
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.add_exception_handler(LedgerDataError, ledger_data_error)
+    app.middleware("http")(one_change_at_a_time)  # the innermost: after the checks of same_site_only
     app.middleware("http")(content_language)
     app.middleware("http")(same_site_only)
 

@@ -1,5 +1,8 @@
 """Tests for keeping other sites out of pledger.web."""
 
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 import pytest
@@ -55,3 +58,29 @@ class TestSameSiteOnly:
     ])
     def test_allowed_hosts_env(self, text, hosts):
         assert allowed_hosts(text) == hosts
+
+
+class TestOneChangeAtATime:
+    def test_changes_dont_overlap(self, settings, monkeypatch):
+        """Requests that change data run one at a time, so none writes over the change of another."""
+        running, overlaps, guard = [0], [], threading.Lock()
+        add = LedgerStore.add_ledger_movement
+
+        def slow_add(self, *args, **kwargs):
+            with guard:
+                running[0] += 1
+                overlaps.append(running[0])
+            time.sleep(0.05)
+            try:
+                return add(self, *args, **kwargs)
+            finally:
+                with guard:
+                    running[0] -= 1
+
+        monkeypatch.setattr(LedgerStore, "add_ledger_movement", slow_add)
+        before = len(LedgerStore(settings).load().rows)
+        with TestClient(create_app(settings)) as client, ThreadPoolExecutor(4) as pool:
+            codes = list(pool.map(lambda _: client.post("/api/movements", json=MOVEMENT).status_code, range(4)))
+        assert codes == [201] * 4
+        assert max(overlaps) == 1
+        assert len(LedgerStore(settings).load().rows) == before + 4

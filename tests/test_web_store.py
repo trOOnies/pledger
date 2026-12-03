@@ -662,3 +662,38 @@ class TestSnapshotCache:
             store.load()
         settings.ledger_path.write_text(good)
         assert store.load() is store.load()
+
+
+class TestAllOrNothing:
+    """A change written to several files, or in several steps, is all done or none of it."""
+
+    def test_files_are_put_back_when_it_fails(self, settings):
+        store = LedgerStore(settings)
+        ledger, audits = settings.ledger_path, settings.ledger_path.parent / "new.csv"
+        before = ledger.read_bytes()
+        with pytest.raises(ValueError, match="midway"), store._all_or_nothing(ledger, audits):
+            ledger.write_bytes(b"changed")
+            audits.write_text("created")
+            raise ValueError("midway")
+        assert ledger.read_bytes() == before
+        assert not audits.exists()
+
+    def test_files_are_kept_when_it_works(self, settings):
+        store = LedgerStore(settings)
+        with store._all_or_nothing(settings.ledger_path):
+            settings.ledger_path.write_bytes(b"\xef\xbb\xbfchanged\r\n")
+        assert settings.ledger_path.read_bytes() == b"\xef\xbb\xbfchanged\r\n"
+
+    def test_a_refused_movement_leaves_no_column(self, settings, monkeypatch):
+        """The installments column added for a movement that doesn't check out is taken out again."""
+        store = LedgerStore(settings)
+        before = settings.ledger_path.read_bytes()
+        assert b"installments" not in before
+
+        def refuse(*args, **kwargs):
+            raise ValueError("refused")
+
+        monkeypatch.setattr(LedgerStore, "_check_rows", refuse)
+        with pytest.raises(ValueError, match="refused"):
+            store._append_rows(store.load(), "rows", [{"installments": "3"}])
+        assert settings.ledger_path.read_bytes() == before

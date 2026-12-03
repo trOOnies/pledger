@@ -49,6 +49,17 @@ class AuditStore(StoreBase):
         self._write_audit_rows(concat([rows, new_rows], ignore_index=True) if len(rows) else new_rows)
         return audit.id
 
+    def correct_audited_balance(self, audit_id: str, name: str, balance: str | float) -> tuple[str, float] | None:
+        """
+        Correct an account to this balance (see correct_balance), marking the correction in its
+        entry of this audit: both, or neither if marking it fails (e.g. the audits CSV is invalid).
+        """
+        with self._all_or_nothing(self.settings.ledger_path, self.settings.audits_path):
+            corrected = self.correct_balance(name, balance)
+            if corrected is not None:
+                self.mark_correction(audit_id, name, *corrected)
+        return corrected
+
     def mark_correction(self, audit_id: str, account: str, base_movement: str, amount: float) -> bool:
         """
         Mark the correction just added to the ledger CSV, its last row, in the entry of

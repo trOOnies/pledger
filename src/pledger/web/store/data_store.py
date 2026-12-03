@@ -218,11 +218,12 @@ class DataStore(StoreBase):
         backup.write_bytes(self.export_zip())
 
         removed = []
-        for name, path in self.data_paths().items():
-            if name in files:
-                _atomic_write(path, files[name])
-            elif path.is_file():
-                path.unlink()
-                removed.append(name)
-        self.settings.create_missing_files()
+        with self._all_or_nothing(*self.data_paths().values()):  # never a mix of old and new files
+            for name, path in self.data_paths().items():
+                if name in files:
+                    _atomic_write(path, files[name])
+                elif path.is_file():
+                    path.unlink()
+                    removed.append(name)
+            self.settings.create_missing_files()
         return ImportResult(sorted(files), removed, ignored, backup)

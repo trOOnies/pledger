@@ -17,6 +17,7 @@ from pledger.web.store import (
     LOAN_COLLECTED,
     OTHER_AMOUNT,
     STATEMENT_COLUMN,
+    LedgerDataError,
     LedgerStore,
     Snapshot,
     StaleRowError,
@@ -960,13 +961,12 @@ async def correct_balance(request: Request, store: StoreDep):
     form = await request.form()
     name, values, audit_id = str(form.get("account", "")), audit_values(form), str(form.get("audit", ""))
     try:
-        corrected = store.correct_balance(name, values.get(name, ""))
-    except ValueError as e:
+        corrected = store.correct_audited_balance(audit_id, name, values.get(name, ""))
+    except (ValueError, LedgerDataError) as e:
         return render_audit(request, store, values, audit_failure=str(e), audit_id=audit_id)
     if corrected is None:
         return render_audit(request, store, values, audit_success=f"The balance of {name} was already right", audit_id=audit_id)
     base_movement, amount = corrected
-    store.mark_correction(audit_id, name, base_movement, amount)
     return render_audit(
         request, store, values, audit_id=audit_id,
         audit_success=f"Corrected {name}: {base_movement} of {money(amount, store.settings.currency)}",

@@ -215,13 +215,22 @@ def _existing(path: Path | None) -> str | None:
     return str(path) if path is not None and path.exists() else None
 
 
-def _atomic_write(path: Path, text: str) -> None:
-    """Atomically replace a file, keeping its permissions, or create it (and its folder)."""
+def _atomic_write(path: Path, text: str | bytes) -> None:
+    """
+    Atomically replace a file, keeping its permissions, or create it (and its folder), with
+    this text or these bytes, on disk before it replaces the file (so a power cut leaves either).
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+        if isinstance(text, bytes):
+            f = os.fdopen(fd, "wb")
+        else:
+            f = os.fdopen(fd, "w", encoding="utf-8", newline="")
+        with f:
             f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
         os.chmod(tmp, path.stat().st_mode & 0o777 if path.exists() else 0o644)
         os.replace(tmp, path)
     except BaseException:

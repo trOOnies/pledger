@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -82,6 +83,24 @@ class StoreBase:
             except OSError:
                 state.append((str(path), None))
         return (common.today(), *state)
+
+    @contextmanager
+    def _all_or_nothing(self, *paths: Path | None) -> Iterator[None]:
+        """
+        Put these files (every data file without any) back as they were if what runs in it fails,
+        so a change written to several of them, or in several steps, is all done or none of it.
+        """
+        kept = [p for p in paths if p is not None] if paths else list(self.settings.expected_files())
+        before = {p: p.read_bytes() if p.is_file() else None for p in kept}
+        try:
+            yield
+        except BaseException:
+            for path, data in before.items():
+                if data is None:
+                    path.unlink(missing_ok=True)
+                elif not path.is_file() or path.read_bytes() != data:
+                    _atomic_write(path, data)
+            raise
 
     def load(self) -> Snapshot:
         """
