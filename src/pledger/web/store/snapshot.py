@@ -287,12 +287,18 @@ class Snapshot:
         return after
 
     def ledger(self, rows: DataFrame | None = None) -> Ledger:
-        """Build a Ledger from these rows (all rows, initial ones included, by default)."""
-        return Ledger.from_dataframe(
-            self.all_rows if rows is None else rows,
-            self.accounts,
-            self.base_movements,
-        )
+        """
+        Build a Ledger from these rows (all rows, initial ones included, by default). The one
+        of all rows is built once per snapshot (see full_ledger): never change it.
+        """
+        if rows is None:
+            return self.full_ledger
+        return Ledger.from_dataframe(rows, self.accounts, self.base_movements)
+
+    @cached_property
+    def full_ledger(self) -> Ledger:
+        """The Ledger of all rows: shared by the requests of the snapshot, as building it is the slowest part of a page."""
+        return Ledger.from_dataframe(self.all_rows, self.accounts, self.base_movements)
 
     def free_accounts(self) -> list[Account]:
         """Accounts that can be picked on a non-fixed side of a movement."""

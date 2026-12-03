@@ -6,9 +6,10 @@ import re
 from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 
 from pledger.web.dependencies import StoreDep
-from pledger.web.store import StaleRowError
+from pledger.web.store import LedgerStore, StaleRowError
 from pledger.web.templating import is_partial, money, templates
 from pledger.web.views import build_carts, cart_form_of, new_cart_form
 
@@ -55,6 +56,11 @@ def cart(request: Request, store: StoreDep, cart: str = "", month: str = ""):
 @router.post("/cart/carts")
 async def save_cart(request: Request, store: StoreDep):
     form = await request.form()
+    # Async only to read the form: the rest blocks, so it runs in a thread, like the routes that are def
+    return await run_in_threadpool(_save_cart, request, store, form)
+
+
+def _save_cart(request: Request, store: LedgerStore, form):
     cart_id, month = str(form.get("cart_id", "")).strip(), str(form.get("month", ""))
     values = {
         "id": cart_id, "date": form.get("date", ""), "store": form.get("store", ""),

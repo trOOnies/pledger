@@ -10,9 +10,11 @@ import datetime as dt
 import re
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 
 from pledger.web.dependencies import StoreDep
 from pledger.web.schemas import SplitIn
+from pledger.web.store import LedgerStore
 from pledger.web.store.cart_store import cart_accounts, cart_bases
 from pledger.web.store.split_store import people_of
 from pledger.web.templating import is_partial, templates
@@ -102,6 +104,11 @@ async def split_form(request: Request, store: StoreDep):
     create, checked), `settle` (back to Step 2) or `create` (the movements, and a new split).
     """
     form = await request.form()
+    # Async only to read the form: the rest blocks, so it runs in a thread, like the routes that are def
+    return await run_in_threadpool(_split_form, request, store, form)
+
+
+def _split_form(request: Request, store: LedgerStore, form):
     action = str(form.get("action", "split"))
     values = form_values(form)
     try:

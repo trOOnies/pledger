@@ -6,6 +6,7 @@ import datetime as dt
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, Response
 from markupsafe import Markup
 
@@ -400,6 +401,11 @@ async def save_currency_week(request: Request, store: StoreDep, date: Annotated[
     values = {
         k.removeprefix("currency:"): str(v) for k, v in (await request.form()).items() if k.startswith("currency:")
     }
+    # Async only to read the form: the rest blocks, so it runs in a thread, like the routes that are def
+    return await run_in_threadpool(_save_currency_week, request, store, date, values)
+
+
+def _save_currency_week(request: Request, store: LedgerStore, date: str, values: dict[str, str]):
     try:
         saved = store.save_currency_week(date, values)
     except ValueError as e:
@@ -422,6 +428,10 @@ async def save_service_month(request: Request, store: StoreDep, month: Annotated
     values = {
         k.removeprefix("service:"): str(v) for k, v in (await request.form()).items() if k.startswith("service:")
     }
+    return await run_in_threadpool(_save_service_month, request, store, month, values)
+
+
+def _save_service_month(request: Request, store: LedgerStore, month: str, values: dict[str, str]):
     try:
         store.save_service_month(month, values)
     except ValueError as e:
@@ -949,7 +959,8 @@ def render_audit(request: Request, store: LedgerStore, values: dict[str, str], s
 @router.post("/audit")
 async def audit(request: Request, store: StoreDep):
     """Confirm the balances filled in: only now are they shown next to the actual ones, and saved as an audit."""
-    return render_audit(request, store, audit_values(await request.form()), save=True)
+    values = audit_values(await request.form())
+    return await run_in_threadpool(lambda: render_audit(request, store, values, save=True))
 
 
 @router.post("/audit/correct")
@@ -960,6 +971,10 @@ async def correct_balance(request: Request, store: StoreDep):
     """
     form = await request.form()
     name, values, audit_id = str(form.get("account", "")), audit_values(form), str(form.get("audit", ""))
+    return await run_in_threadpool(_correct_balance, request, store, name, values, audit_id)
+
+
+def _correct_balance(request: Request, store: LedgerStore, name: str, values: dict, audit_id: str):
     try:
         corrected = store.correct_audited_balance(audit_id, name, values.get(name, ""))
     except (ValueError, LedgerDataError) as e:
@@ -1004,6 +1019,15 @@ async def save_work_month(
     deductions = {
         k.removeprefix("deduction:"): str(v) for k, v in (await request.form()).items() if k.startswith("deduction:")
     }
+    return await run_in_threadpool(
+        _save_work_month, request, store, month, company, position, gross, payment_date, deductions,
+    )
+
+
+def _save_work_month(
+    request: Request, store: LedgerStore, month: str, company: str, position: str, gross: str, payment_date: str,
+    deductions: dict[str, str],
+):
     try:
         created = store.save_month(month, company, position, gross, deductions, payment_date)
     except ValueError as e:

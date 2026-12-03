@@ -190,7 +190,8 @@ def movement_rows(snapshot: Snapshot, rows: DataFrame, ledger: Ledger) -> list[d
             # Can be deleted from the Ledger tab, though added from another tab
             "correction": move.move_base.name in corrections or move.move_base.name in differences,
         }
-        for (ix, row), move in zip(rows.iterrows(), ledger.movements)
+        # Rows as dicts, not iterrows: a Series per row is most of the time of a long ledger
+        for (ix, row), move in zip(zip(rows.index, rows.to_dict("records")), ledger.movements)
     ]
     for m, move in zip(movements, ledger.movements):
         if m["source"] == "cart":

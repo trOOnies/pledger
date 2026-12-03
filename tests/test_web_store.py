@@ -720,3 +720,12 @@ class TestNumbers:
             f.write("2026-01-05;Food;Eq;inf;Ca;\n")
         with pytest.raises(LedgerDataError, match="Invalid amount"):
             LedgerStore(settings).load()
+
+
+def test_the_ledger_of_all_rows_is_built_once_per_snapshot(settings):
+    snapshot = LedgerStore(settings).load()
+    assert snapshot.ledger() is snapshot.ledger() is snapshot.full_ledger
+    assert snapshot.ledger(snapshot.rows) is not snapshot.ledger()  # of other rows: built each time
+    # A changed snapshot gets its own
+    changed = replace(snapshot, rows=snapshot.rows.iloc[:-1])
+    assert len(changed.ledger().movements) == len(snapshot.ledger().movements) - 1
