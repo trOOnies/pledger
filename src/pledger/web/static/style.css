@@ -743,6 +743,10 @@ a.new-movement small { display: block; font-size: .72rem; }
 .plot-widget h2 a { color: inherit; text-decoration: none; }
 .plot-widget h2 a:hover { color: var(--accent); }
 .plot-widget .line-chart { grid-template-rows: 220px 1.75rem; }
+/* Gains, losses or profit by month: the toggle shows them nominal or real */
+.plot-widget .real-toggle { margin-bottom: .5rem; }
+.plot-widget:has(.real-toggle input[value="nominal"]:checked) [data-in="real"],
+.plot-widget:has(.real-toggle input[value="real"]:checked) [data-in="nominal"] { display: none; }
 
 /* A free slot: dotted, with a + to pick what goes in it */
 button.widget-free {

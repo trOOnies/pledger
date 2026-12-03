@@ -60,16 +60,32 @@
       {% set ns.points = ns.points + [{
         "x": p.x, "y": p.y, "label": p.date, "change": p.change,
         "value_text": p.value | money,
+        "real_text": (p.real | money) if p.real is not none else "-",
         "change_text": ("+" if p.change >= 0 else "") ~ (p.change | money) ~ " that day",
       }] %}
     {% endfor %}
     {{ line_chart(chart, ns.points, "Equity from " ~ w.series[0].date ~ " to " ~ chart.last.date ~ ", ending at " ~ (chart.last.value | money)) }}
     {% elif w.key in ("monthly-gains", "monthly-losses", "monthly-profit") %}
-    {% set ns = namespace(points=[]) %}
-    {% for c in chart.columns %}
-      {% set ns.points = ns.points + [{"x": c.x, "y": c.y, "label": c.month, "value_text": c.value | money, "change_text": ""}] %}
+    {# Nominal, or real at the prices of the last month plotted: the toggle shows one of them #}
+    {% if w.real_series %}
+    <div class="segmented real-toggle" role="radiogroup" aria-label="{{ w.title }} in">
+      <label title="The amounts as they were"><input type="radio" name="{{ w.key }}-in" value="nominal" checked> Nominal</label>
+      <label title="Each amount deflated by the CPI of its date, at the prices of {{ w.real_month }}"><input type="radio" name="{{ w.key }}-in" value="real"> Real <span class="muted">({{ w.real_month }} prices)</span></label>
+    </div>
+    {% endif %}
+    {% for shown_in, c_chart, c_series in (("nominal", chart, w.series), ("real", w.real_chart, w.real_series)) if c_series %}
+    <div data-in="{{ shown_in }}">
+      {% if c_chart %}
+      {% set ns = namespace(points=[]) %}
+      {% for c in c_chart.columns %}
+        {% set ns.points = ns.points + [{"x": c.x, "y": c.y, "label": c.month, "value_text": c.value | money, "change_text": "Real, at " ~ w.real_month ~ " prices" if shown_in == "real" else ""}] %}
+      {% endfor %}
+      {{ column_chart(c_chart, ns.points, w.title ~ (", real at " ~ w.real_month ~ " prices," if shown_in == "real") ~ " from " ~ c_series[0].month ~ " to " ~ c_series[-1].month, series=2 if w.key == "monthly-losses" else 1) }}
+      {% else %}
+      <p class="muted">Nothing to plot yet.</p>
+      {% endif %}
+    </div>
     {% endfor %}
-    {{ column_chart(chart, ns.points, w.title ~ " from " ~ w.series[0].month ~ " to " ~ w.series[-1].month, series=2 if w.key == "monthly-losses" else 1) }}
     {% elif w.key == "months-of-expenses" %}
     {% set ns = namespace(points=[]) %}
     {% for c in chart.columns %}

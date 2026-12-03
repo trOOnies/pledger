@@ -4,14 +4,22 @@ from __future__ import annotations
 
 import datetime as dt
 
+from pandas import Timestamp
+
 from pledger.enums import AccountType, CreditorKind, DebtRole, MovementType
-from pledger.models import CreditCardAccount, InvestmentAccount, next_month
+from pledger.models import (
+    CreditCardAccount,
+    InvestmentAccount,
+    extended_cpi,
+    next_month,
+)
 from pledger.web.store import DASHBOARD_SLOTS, Dashboard, Snapshot, today
 from pledger.web.views.accounts import over_time_charts
-from pledger.web.views.charts import column_chart, line_chart
+from pledger.web.views.charts import column_chart, line_chart, with_real
 from pledger.web.views.common import (
     ACCOUNT_GROUPS,
     account_group,
+    month_end,
     own_balance,
     row_anchor,
 )
@@ -37,12 +45,12 @@ WIDGETS = {
         "liquidity-months": ("Net liquidity over Monthly expenses", "How many months your net liquidity (liquid assets minus liquid liabilities) would last, spending your monthly expenses", "/results", "Results"),
     },
     "plots": {
-        "equity-over-time": ("Equity over time", "Equity at each entry date, all time", "/results", "Accounts"),
+        "equity-over-time": ("Equity over time", "Equity at each entry date, all time, nominal and real", "/results", "Accounts"),
         "debt-ratio": ("Debt over equity", "Liabilities over equity, at each month end", "/accounts", "Accounts"),
         "liquidity-ratio": ("Net liquidity over equity", "Liquid assets minus liquid liabilities over equity, at each month end", "/accounts", "Accounts"),
-        "monthly-gains": ("Gains by month", f"The gains of each of the last {PLOT_MONTHS} months", "/results", "Results"),
-        "monthly-losses": ("Losses by month", f"The losses of each of the last {PLOT_MONTHS} months", "/results", "Results"),
-        "monthly-profit": ("Profit by month", f"Gains minus losses of each of the last {PLOT_MONTHS} months", "/results", "Results"),
+        "monthly-gains": ("Gains by month", f"The gains of each of the last {PLOT_MONTHS} months, nominal or real", "/results", "Results"),
+        "monthly-losses": ("Losses by month", f"The losses of each of the last {PLOT_MONTHS} months, nominal or real", "/results", "Results"),
+        "monthly-profit": ("Profit by month", f"Gains minus losses of each of the last {PLOT_MONTHS} months, nominal or real", "/results", "Results"),
         "months-of-expenses": ("Equity in months of expenses", "How many months your equity would last at each month end, like the Months of expenses card", "/results", "Results"),
     },
 }
@@ -100,15 +108,28 @@ def valid_dashboard(dashboard: Dashboard) -> Dashboard:
     return valid
 
 
-def _month_totals(snapshot: Snapshot) -> dict[str, dict[MovementType, float]]:
-    """The gains and losses of each month, without the initial movements."""
+def _month_totals(snapshot: Snapshot, real_at: str = "") -> dict[str, dict[MovementType, float]] | None:
+    """
+    The gains and losses of each month, without the initial movements. With `real_at`, a
+    date, they are real: each deflated by the CPI of the base currency of its date, at the
+    prices of `real_at` (see extended_cpi); None without a CPI.
+    """
+    cpi = None
+    if real_at:
+        inflation = snapshot.base_currency.monthly_inflation
+        if inflation is None or not len(inflation):
+            return None
+        cpi = extended_cpi(inflation, Timestamp(real_at))
+        first, at = cpi.index[0], cpi[Timestamp(real_at)]
     rows = snapshot.all_rows
     rows = rows[~rows.base_movement.isin(snapshot.initial_base_names)]
     totals: dict[str, dict[MovementType, float]] = {}
     for move in snapshot.ledger(rows).movements:
         if move.move_type in (MovementType.GAIN, MovementType.LOSS):
-            month = totals.setdefault(str(move.move_date)[:7], {MovementType.GAIN: 0.0, MovementType.LOSS: 0.0})
-            month[move.move_type] += move.amount
+            date = str(move.move_date)[:10]
+            month = totals.setdefault(date[:7], {MovementType.GAIN: 0.0, MovementType.LOSS: 0.0})
+            deflator = 1.0 if cpi is None else at / cpi[max(Timestamp(date), first)]
+            month[move.move_type] += move.amount * deflator
     return totals
 
 
@@ -214,21 +235,44 @@ class _Widgets:
                 tone = "loss" if value < 0 else None
         return {"value": value, "unit": unit, "note": note, "tone": tone}
 
+    def real_month_totals(self):
+        """The month totals at the prices of the end of the last month plotted, None without a CPI."""
+        return self._once("real_month_totals", lambda: _month_totals(self.snapshot, month_end(self.month)))
+
     def monthly_chart(self, key: str) -> dict:
-        totals = self.month_totals()
-        series = []
-        for month in _last_months(self.month, PLOT_MONTHS):
-            t = totals.get(month, {MovementType.GAIN: 0.0, MovementType.LOSS: 0.0})
-            gains, losses = t[MovementType.GAIN], t[MovementType.LOSS]
-            value = {"monthly-profit": gains - losses, "monthly-gains": gains, "monthly-losses": losses}[key]
-            series.append({"month": month, "value": value})
-        return {"chart": column_chart(series), "series": series}
+        """
+        The gains, losses or profit of each of the last months, nominal, and real (see
+        real_month_totals) if there is a CPI: the toggle of the plot shows one of them.
+        """
+        months = _last_months(self.month, PLOT_MONTHS)
+
+        def monthly_series(totals: dict) -> list[dict]:
+            series = []
+            for month in months:
+                t = totals.get(month, {MovementType.GAIN: 0.0, MovementType.LOSS: 0.0})
+                gains, losses = t[MovementType.GAIN], t[MovementType.LOSS]
+                value = {"monthly-profit": gains - losses, "monthly-gains": gains, "monthly-losses": losses}[key]
+                series.append({"month": month, "value": value})
+            return series
+
+        series = monthly_series(self.month_totals())
+        real = self.real_month_totals()
+        real_series = None if real is None else monthly_series(real)
+        return {
+            "chart": column_chart(series), "series": series,
+            "real_chart": real_series and column_chart(real_series), "real_series": real_series,
+            "real_month": self.month_label,
+        }
 
     def plot(self, key: str) -> dict:
         """A plot: its chart (None without data) and the series behind it."""
         if key == "equity-over-time":
             series = equity_series(self.snapshot)
-            return {"chart": line_chart(series), "series": series}
+            real_date = with_real(series, self.snapshot.base_currency.customer_price_index)
+            chart = line_chart(series)
+            if chart:
+                chart["real_date"] = real_date
+            return {"chart": chart, "series": series}
         if key in ("monthly-gains", "monthly-losses", "monthly-profit"):
             return self.monthly_chart(key)
         if key == "months-of-expenses":

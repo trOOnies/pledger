@@ -119,6 +119,17 @@
     document.addEventListener("htmx:afterSettle", (e) => {
       if (wrap.contains(e.detail.elt)) setRearrange(rearranging());
     });
+    // Keep the Nominal or Real picked in the plots by month when the dashboard re-renders
+    const shownIn = {};
+    wrap.addEventListener("change", (e) => {
+      if (e.target.closest(".real-toggle")) shownIn[e.target.name] = e.target.value;
+    });
+    document.addEventListener("htmx:afterSwap", () => {
+      for (const [name, value] of Object.entries(shownIn)) {
+        const radio = wrap.querySelector(`.real-toggle input[name="${name}"][value="${value}"]`);
+        if (radio) radio.checked = true;
+      }
+    });
     // In Rearrange mode a click is for moving, not for following the links of the widgets
     wrap.addEventListener("click", (e) => {
       if (rearranging() && e.target.closest(".widget a")) e.preventDefault();

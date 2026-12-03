@@ -227,10 +227,18 @@ def price_growth(monthly_inflation: pd.Series | None, start: pd.Timestamp, end: 
     """
     if monthly_inflation is None or not len(monthly_inflation):
         return 1.0
-    months = pd.period_range(monthly_inflation.index[0], max(monthly_inflation.index[-1], end.to_period("M")), freq="M")
-    cpi = daily_cpi(monthly_inflation.reindex(months).ffill())
+    cpi = extended_cpi(monthly_inflation, end)
     first = cpi.index[0]
     return float(cpi[max(end, first)] / cpi[max(start, first)])
+
+
+def extended_cpi(monthly_inflation: pd.Series, end: pd.Timestamp) -> pd.Series:
+    """
+    The daily CPI (see daily_cpi) up to at least the end of the month of `end`: after the
+    last month of the inflation, each month has the inflation of that last one.
+    """
+    months = pd.period_range(monthly_inflation.index[0], max(monthly_inflation.index[-1], end.to_period("M")), freq="M")
+    return daily_cpi(monthly_inflation.reindex(months).ffill())
 
 
 def _with_estimates(values: pd.Series, estimated: pd.Series) -> pd.Series:

@@ -1,3 +1,4 @@
+import datetime as dt
 import re
 from dataclasses import replace
 
@@ -110,6 +111,46 @@ class TestDashboard:
                 assert r.status_code == 200 and slots(r.text, kind)[slot] == widget, widget
         r = client.get("/")
         assert 'class="line-chart"' in r.text and 'class="line-chart columns"' in r.text
+
+    def test_equity_over_time_has_its_real_line(self, client):
+        plot = client.get("/").text.split('data-widget="equity-over-time"')[1].split("</article>")[0]
+        assert '<path class="line dashed"' in plot and "Real <span class=\"muted\">(prices of " in plot
+        assert '"real_text": "$' in plot
+
+    @pytest.mark.parametrize("key", ["monthly-gains", "monthly-losses", "monthly-profit"])
+    def test_monthly_plots_toggle_nominal_and_real(self, client, monkeypatch, key):
+        monkeypatch.setattr("pledger.web.views.dashboard.today", lambda: dt.date(2026, 1, 20))
+        if key in default("plots"):
+            r = client.get("/")
+        else:
+            client.post("/dashboard/clear", data={"kind": "plots", "slot": 0})
+            r = client.post("/dashboard/place", data={"kind": "plots", "slot": 0, "widget": key})
+        plot = r.text.split(f'data-widget="{key}"')[1].split("</article>")[0]
+        assert f'<input type="radio" name="{key}-in" value="nominal" checked> Nominal' in plot
+        assert f'<input type="radio" name="{key}-in" value="real"> Real <span class="muted">(Jan 2026 prices)</span>' in plot
+        assert '<div data-in="nominal">' in plot and '<div data-in="real">' in plot
+
+    def test_monthly_real_is_at_the_prices_of_the_last_month(self, settings, monkeypatch):
+        from pledger.web.store import LedgerStore
+        from pledger.web.views.dashboard import _Widgets
+
+        monkeypatch.setattr("pledger.web.views.dashboard.today", lambda: dt.date(2026, 1, 20))
+        plot = _Widgets(LedgerStore(settings).load()).plot("monthly-profit")
+        # Each movement grown by the January inflation (3%) of the rest of the month after its day
+        growth = lambda day: 1.03 ** ((31 - day) / 31)
+        real = 1000.50 * growth(1) - 50.25 * growth(3) + 10 * growth(4)
+        assert plot["series"][-1] == {"month": "2026-01", "value": pytest.approx(1000.50 - 50.25 + 10)}
+        assert plot["real_series"][-1]["value"] == pytest.approx(real)
+        assert plot["real_month"] == "Jan 2026" and plot["real_chart"] is not None
+
+    def test_monthly_plots_without_a_cpi_have_no_toggle(self, settings, monkeypatch):
+        from pledger.web.store import LedgerStore
+        from pledger.web.views.dashboard import _Widgets
+
+        snapshot = LedgerStore(settings).load()
+        monkeypatch.setattr(snapshot.base_currency, "monthly_inflation", None)
+        plot = _Widgets(snapshot).plot("monthly-gains")
+        assert plot["real_series"] is None and plot["real_chart"] is None
 
     def test_net_liquidity_over_monthly_expenses(self, client):
         def card(key: str) -> str:
