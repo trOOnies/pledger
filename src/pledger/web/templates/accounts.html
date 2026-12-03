@@ -12,7 +12,7 @@
 
 <div id="accounts-view" hx-get="/accounts" hx-include="#filters" hx-trigger="accounts-changed from:body">{% include "_accounts.html" %}</div>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
   // Keep the grouping picked for the Assets & liabilities bars when the accounts re-render.
   let accountsGroup = "currency";
   document.addEventListener("change", (e) => {

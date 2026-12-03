@@ -26,7 +26,7 @@
         <td class="nowrap">
           <button class="icon edit" title="Edit" aria-label="Edit {{ w.date }}"
             hx-get="/currencies/week-form?date={{ w.date }}" hx-target="#currency-week-form" hx-swap="outerHTML"
-            hx-on::after-request="document.getElementById('currency-week-form')?.scrollIntoView({block: 'nearest', behavior: 'smooth'})">&#9998;</button>
+            data-scroll-to="currency-week-form">&#9998;</button>
         </td>
       </tr>
       {% else %}

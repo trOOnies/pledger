@@ -89,7 +89,7 @@
   </form>
 </dialog>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
   (() => {
     const wrap = document.getElementById("dashboard-slots");
     const button = document.getElementById("rearrange");

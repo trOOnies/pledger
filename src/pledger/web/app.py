@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
@@ -47,10 +48,18 @@ async def content_language(request: Request, call_next):
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
-def _forbidden(request: Request, detail: str):
+def _forbidden(request: Request, detail: str, status_code: int = 403):
     if request.url.path.startswith("/api/"):
-        return JSONResponse({"detail": detail}, status_code=403)
-    return PlainTextResponse(detail, status_code=403)
+        return JSONResponse({"detail": detail}, status_code=status_code)
+    return PlainTextResponse(detail, status_code=status_code)
+
+
+def _hostname(host: str) -> str | None:
+    """The name of a Host header, without its port: None if it isn't one (e.g. '[')."""
+    try:
+        return urlsplit(f"//{host}").hostname or ""
+    except ValueError:
+        return None
 
 
 async def same_site_only(request: Request, call_next):
@@ -58,17 +67,54 @@ async def same_site_only(request: Request, call_next):
     Keep other sites out, since the app has no authentication: refuse a Host header that isn't
     one of the allowed hosts (DNS rebinding), and a change sent by a page of another origin (a
     form of a malicious site posting to 127.0.0.1). Requests without an Origin or Referer, like
-    those of curl or scripts, are let through.
+    those of curl or scripts, are let through. The browsers also say where a request comes from
+    (Sec-Fetch-Site): a change from another site is refused, whatever its Origin.
     """
     host = request.headers.get("host", "")
+    hostname = _hostname(host)
+    if hostname is None:
+        return _forbidden(request, f"Invalid Host header: {host}", status_code=400)
     allowed = request.app.state.store.settings.allowed_hosts
-    if allowed is not None and (urlsplit(f"//{host}").hostname or "") not in allowed:
+    if allowed is not None and hostname not in allowed:
         return _forbidden(request, f"Host not allowed: {host}")
     if request.method not in SAFE_METHODS:
         source = request.headers.get("origin") or request.headers.get("referer")
-        if source and urlsplit(source).netloc.lower() != host.lower():
+        try:
+            other = bool(source) and urlsplit(source).netloc.lower() != host.lower()
+        except ValueError:
+            other = True
+        if other or request.headers.get("sec-fetch-site") == "cross-site":
             return _forbidden(request, "Cross-origin request refused")
     return await call_next(request)
+
+
+# The pages of the API docs (FastAPI's) load their scripts from a CDN: they keep the default policy
+DOCS_PATHS = ("/docs", "/redoc")
+
+
+async def security_headers(request: Request, call_next):
+    """
+    Headers that keep pledger's pages to themselves:
+    - never in a frame of another page (clickjacking: a click on a hidden Save & Quit or delete);
+    - only their own scripts, those of the nonce of the response (see templating.csp_nonce);
+    - content of the type it says, and no Referer to other sites;
+    - pages never kept by the browser's cache, as the data changes (and HTMX gets only a part of one).
+    """
+    request.state.csp_nonce = nonce = secrets.token_urlsafe(16)
+    response = await call_next(request)
+    headers = response.headers
+    headers.setdefault("X-Frame-Options", "DENY")
+    headers.setdefault("X-Content-Type-Options", "nosniff")
+    headers.setdefault("Referrer-Policy", "same-origin")
+    if headers.get("content-type", "").startswith("text/html"):
+        if not request.url.path.startswith(DOCS_PATHS):
+            headers.setdefault("Content-Security-Policy", (
+                f"script-src 'nonce-{nonce}' 'strict-dynamic'; object-src 'none'; base-uri 'none'; "
+                "frame-ancestors 'none'; form-action 'self'"
+            ))
+        headers.setdefault("Cache-Control", "no-store")
+        headers.setdefault("Vary", "HX-Request")
+    return response
 
 
 async def one_change_at_a_time(request: Request, call_next):
@@ -114,6 +160,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.middleware("http")(one_change_at_a_time)  # the innermost: after the checks of same_site_only
     app.middleware("http")(content_language)
     app.middleware("http")(same_site_only)
+    app.middleware("http")(security_headers)  # the outermost: on every response, refusals too
 
     # HTML
     app.include_router(pages.router)

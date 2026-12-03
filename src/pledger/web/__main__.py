@@ -22,10 +22,14 @@ def main() -> None:
             "Fill them in (accounts.yaml, result_types.yaml and currencies.yaml can't be left empty; "
             "see 'Your data files' in the README) and start pledger again."
         )
-    if args.host.strip("[]") not in LOCAL_HOSTS:
-        # Bound beyond loopback on purpose: answer to any host, unless told otherwise. The env
-        # var also reaches the app under the reloader, which runs it in another process.
-        os.environ.setdefault("PLEDGER_ALLOWED_HOSTS", "*")
+    if args.host.strip("[]") not in LOCAL_HOSTS and not os.environ.get("PLEDGER_ALLOWED_HOSTS", "").strip():
+        # pledger has no login: beyond loopback, whoever reaches it can read and change the data,
+        # and any host name would also let other sites in (DNS rebinding). Only on purpose.
+        raise SystemExit(
+            f"pledger did not start: --host {args.host} lets other machines reach it, and it has no login.\n"
+            "Set PLEDGER_ALLOWED_HOSTS to the names it is reached by (e.g. PLEDGER_ALLOWED_HOSTS=pledger.lan,192.168.1.10),\n"
+            "or to * to answer to any of them, and start pledger again (see the warning of 'Quick start' in the README)."
+        )
     uvicorn.run("pledger.web.app:app", host=args.host, port=args.port, reload=args.reload)
 
 

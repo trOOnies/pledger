@@ -69,7 +69,7 @@
             {% if a.editable %}
             <button class="icon edit" title="Edit account {{ a.name }}" aria-label="Edit account {{ a.name }}"
               hx-get="/accounts/edit" hx-vals='{{ {"name": a.name} | tojson }}' hx-target="#account-form" hx-swap="outerHTML"
-              hx-on::after-request="document.getElementById('account-form')?.scrollIntoView({block: 'nearest', behavior: 'smooth'})">&#9998;</button>
+              data-scroll-to="account-form">&#9998;</button>
             {% endif %}
           </td>
         </tr>

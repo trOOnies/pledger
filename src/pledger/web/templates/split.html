@@ -4,7 +4,7 @@
 <div id="split">
   {% include "_split.html" %}
 </div>
-<script>
+<script nonce="{{ csp_nonce() }}">
   // Step 1 of the split form (data-split-form): a column per person (data-person: a header, a cell in each item
   // and one in what they put in), added with + and removed with the x of its header, and a row per
   // item, all in the browser; its fields are renumbered (items-<r>-..., -share-<p>, p 0 for the user)

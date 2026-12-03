@@ -11,10 +11,10 @@
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='favicon.svg') }}?v={{ static_version('favicon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v={{ static_version('style.css') }}">
   {# No history cache: restoring a cached page would run its scripts again (and keep amounts in
-     localStorage); Back loads the page instead. #}
-  <meta name="htmx-config" content='{"historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
-  <script src="{{ url_for('static', path='htmx.min.js') }}?v={{ static_version('htmx.min.js') }}" defer></script>
-  <script>
+     localStorage); Back loads the page instead. No eval, which the Content-Security-Policy refuses: no hx-on. #}
+  <meta name="htmx-config" content='{"historyCacheSize": 0, "refreshOnHistoryMiss": true, "allowEval": false}'>
+  <script nonce="{{ csp_nonce() }}" src="{{ url_for('static', path='htmx.min.js') }}?v={{ static_version('htmx.min.js') }}" defer></script>
+  <script nonce="{{ csp_nonce() }}">
     // Apply the hidden amounts and theme settings before the first paint, so neither flashes.
     try {
       localStorage.removeItem("htmx-history-cache");  // left by older versions, see htmx-config
@@ -102,7 +102,7 @@
     <p>&copy; 2026 Pledger by trOOnies</p>
     <p>Made with Claude Code</p>
   </footer>
-  <script>
+  <script nonce="{{ csp_nonce() }}">
     // Visibility toggle: replace every amount and comment (elements marked .money) with the
     // same fixed mask, keeping the real text aside until they are shown again. Nothing to
     // hide in an empty comment. Tooltips made of amounts (data-money-title) are masked too.
@@ -665,6 +665,18 @@
         const field = button.form.elements.namedItem(name);
         if (field) field.value = value;
       }
+    });
+
+    // Edit and copy buttons (data-scroll-to="<form id>"): once their form is filled in, it is
+    // brought into view, its first field focused, so the keyboard follows too.
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    document.addEventListener("htmx:afterRequest", (e) => {
+      const id = e.detail.elt.dataset?.scrollTo;
+      if (!id || !e.detail.successful) return;
+      const form = document.getElementById(id);
+      if (!form) return;
+      form.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
+      form.querySelector("input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)")?.focus({ preventScroll: true });
     });
 
     // A link to a form of a tab (e.g. /debt#debt-form, from the New movement buttons of the

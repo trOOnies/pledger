@@ -63,7 +63,7 @@
           <td class="nowrap">
             <button class="icon edit" title="Edit" aria-label="Edit {{ v.month }}"
               hx-get="/services/form?month={{ v.month }}" hx-target="#service-form" hx-swap="outerHTML"
-              hx-on::after-request="document.getElementById('service-form')?.scrollIntoView({block: 'nearest', behavior: 'smooth'})">&#9998;</button>
+              data-scroll-to="service-form">&#9998;</button>
           </td>
         </tr>
         {% else %}

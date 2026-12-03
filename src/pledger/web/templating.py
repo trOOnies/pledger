@@ -89,6 +89,15 @@ def static_version(path: str) -> int:
 templates.env.globals["static_version"] = static_version
 
 
+@pass_context
+def csp_nonce(context) -> str:
+    """The nonce of the scripts of this response, allowed by its Content-Security-Policy (see app.security_headers)."""
+    return getattr(context["request"].state, "csp_nonce", "")
+
+
+templates.env.globals["csp_nonce"] = csp_nonce
+
+
 # The tabs, in the order and sections of the top bar: each section's name (None for the tabs
 # always in sight, the Dashboard first, as the pledger logo) and its tabs, each with the id of
 # its page in "The tabs" section of the Help tab, its emoji, title and path

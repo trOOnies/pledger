@@ -4,7 +4,7 @@
   hx-get="{{ url }}"
   hx-vals='{{ {"fingerprint": fingerprint} | tojson }}'
   hx-target="#{{ form_id }}" hx-swap="outerHTML"
-  hx-on::after-request="document.getElementById('{{ form_id }}')?.scrollIntoView({block: 'nearest', behavior: 'smooth'})">&#9998;</button>
+  data-scroll-to="{{ form_id }}">&#9998;</button>
 {% endmacro %}
 
 {# Copying a movement from its table: the button of its row, getting a new form filled with it. #}
@@ -13,7 +13,7 @@
   hx-get="{{ url }}"
   hx-vals='{{ {"fingerprint": fingerprint} | tojson }}'
   hx-target="#{{ form_id }}" hx-swap="outerHTML"
-  hx-on::after-request="document.getElementById('{{ form_id }}')?.scrollIntoView({block: 'nearest', behavior: 'smooth'})">&#10697;</button>
+  data-scroll-to="{{ form_id }}">&#10697;</button>
 {% endmacro %}
 
 {# The heading of a form: `title`, or while `editing` a movement its ID, a Cancel button getting

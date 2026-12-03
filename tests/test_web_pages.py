@@ -296,7 +296,8 @@ class TestPages:
         assert r.status_code == 200
         assert 'href="/help" aria-current="page"' in r.text
         assert "help-logo" in r.text and "> Pledger</h1>" in r.text
-        assert r.text == client.get("/help/start").text
+        without_nonce = lambda text: re.sub(r'nonce="[^"]*"', "", text)
+        assert without_nonce(r.text) == without_nonce(client.get("/help/start").text)
         assert '<a href="/help/start" aria-current="page">' in r.text
         about = client.get("/help/about").text.split('id="about"')[1].split("</section>")[0]
         assert 'href="https://github.com/trOOnies/pledger"' in about and "GNU General Public License v3.0" in about

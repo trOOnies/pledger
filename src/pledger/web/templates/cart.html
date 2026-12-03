@@ -4,7 +4,7 @@
 <div id="cart">
   {% include "_cart.html" %}
 </div>
-<script>
+<script nonce="{{ csp_nonce() }}">
   // The cart form (data-cart-form): its bags and products are added and removed in the browser,
   // and its fields renumbered (bags-<n>-...) in their order, as the server reads them.
   (() => {

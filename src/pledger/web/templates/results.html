@@ -20,7 +20,7 @@
   <code>{{ settings.base_movements_path }}</code>. Edit that file to change or remove them.</p>
 <div id="setup">{% include "_setup.html" %}</div>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
   // Keep the result by type over the gains of a result type, the cumulative gains and
   // losses, and the raw averages of the expenses, when the results re-render.
   const resultsToggles = { "results-relative": false, "results-cumulative": false, "expenses-raw": false };
