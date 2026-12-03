@@ -509,6 +509,8 @@ section.panel > .msg, .panel > .msg.warn { margin-bottom: .75rem; }
 .segmented label + label { border-left: 1px solid var(--border); }
 .segmented input { position: absolute; opacity: 0; pointer-events: none; }
 .segmented label:has(input:checked) { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+/* A muted note in a picked option (e.g. the prices of Real) takes its color, a bit lighter */
+.segmented label:has(input:checked) .muted { color: inherit; font-weight: 400; opacity: .85; }
 .segmented label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The movement type of a form: one button each, colored like their badges when picked */
 .field { display: grid; gap: .25rem; }
