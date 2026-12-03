@@ -995,3 +995,9 @@ class TestLedgerExport:
     def test_the_tab_links_it(self, client):
         page = client.get("/ledger", params={"account": "Ca"}).text
         assert 'href="/ledger/export.csv?account=Ca" data-export-of="filters" download' in page
+
+
+def test_keyboard_shortcuts_are_listed(client):
+    page = client.get("/ledger").text
+    assert '<dialog id="shortcuts-dialog"' in page and "<kbd>?</kbd>" in page
+    assert "Keyboard shortcuts" in client.get("/help/how-to").text

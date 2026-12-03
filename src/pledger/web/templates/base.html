@@ -106,6 +106,21 @@
       </div>
     </form>
   </dialog>
+  {# The keyboard shortcuts (see the shortcuts below), on ?; also in the Help tab (help/how-to.html) #}
+  <dialog id="shortcuts-dialog" class="dialog" closedby="any" aria-labelledby="shortcuts-title">
+    <form method="dialog">
+      <div class="dialog-head"><h2 id="shortcuts-title">Keyboard shortcuts</h2></div>
+      <table class="shortcuts">
+        <tr><th scope="row"><kbd>/</kbd></th><td>Search (the Ledger tab)</td></tr>
+        <tr><th scope="row"><kbd>n</kbd></th><td>The form of a new movement of the tab, its first field</td></tr>
+        <tr><th scope="row"><kbd>[</kbd> <kbd>]</kbd></th><td>The month before, or after, where the tab has a month filter</td></tr>
+        <tr><th scope="row"><kbd>?</kbd></th><td>These shortcuts</td></tr>
+        <tr><th scope="row"><kbd>Esc</kbd></th><td>Close a dialog or a menu of tabs</td></tr>
+    </table>
+      <p class="muted small">Not while typing in a field.</p>
+      <div class="dialog-actions"><button type="submit" autofocus>Close</button></div>
+    </form>
+  </dialog>
   <main id="main" tabindex="-1">{% block content %}{% endblock %}</main>
   <footer class="site-footer">
     <p>&copy; 2026 Pledger by trOOnies</p>
@@ -830,6 +845,64 @@
       if (!form) return;
       form.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
       form.querySelector("input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)")?.focus({ preventScroll: true });
+    });
+
+    // Keyboard shortcuts (listed in the shortcuts dialog, on ?): never while typing in a field (or
+    // composing text, with an IME), with Ctrl, Alt or Meta, or with a dialog open.
+    const FIELD = "input, textarea, select, [contenteditable]:not([contenteditable=false])";
+    const isMonth = (v) => /^\d{4}-\d{2}$/.test(v);
+    function shiftMonth(month, by) {
+      const [y, m] = month.split("-").map(Number);
+      const n = y * 12 + (m - 1) + by;
+      return `${String(Math.floor(n / 12)).padStart(4, "0")}-${String((n % 12) + 1).padStart(2, "0")}`;
+    }
+    // The month filter of the tab: a select of months (its own order whatever) or a month input
+    function stepMonth(by) {
+      const control = document.querySelector(".filters select[name=month], .filters input[type=month][name=month]");
+      if (!control) return false;
+      let value;
+      if (control.tagName === "SELECT") {
+        const months = [...control.options].map((o) => o.value).filter(isMonth).sort();
+        const current = control.value;
+        if (!isMonth(current)) value = by < 0 ? months.at(-1) : undefined;  // from all time: the last month
+        else value = by < 0 ? months.filter((m) => m < current).at(-1) : months.find((m) => m > current);
+      } else if (isMonth(control.value)) {
+        value = shiftMonth(control.value, by);
+      }
+      if (!value) return false;
+      control.value = value;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+      announce(`Month ${value}`);
+      return true;
+    }
+    function focusNewForm() {
+      const form = [...document.querySelectorAll("main form[hx-post]")].find((f) => f.id !== "filters" && f.checkVisibility());
+      const field = form?.querySelector("input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)");
+      if (!field) return false;
+      form.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
+      field.focus({ preventScroll: true });
+      return true;
+    }
+    const shortcuts = {
+      "/": () => {
+        const search = document.querySelector("main input[type=search]");
+        search?.focus();
+        search?.select();
+        return Boolean(search);
+      },
+      n: focusNewForm,
+      "[": () => stepMonth(-1),
+      "]": () => stepMonth(1),
+      "?": () => {
+        document.getElementById("shortcuts-dialog").showModal();
+        return true;
+      },
+    };
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing || e.defaultPrevented) return;
+      if (e.target.closest?.(FIELD) || document.querySelector("dialog[open]")) return;
+      const run = shortcuts[e.key];
+      if (run?.()) e.preventDefault();
     });
 
     // A link to a form of a tab (e.g. /debt#debt-form, from the New movement buttons of the

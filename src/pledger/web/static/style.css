@@ -829,3 +829,11 @@ button.widget-option:disabled { opacity: .5; cursor: not-allowed; }
   .bar, .column, .segment, .swatch, .line-swatch, .hover-dot { forced-color-adjust: none; }
   .skip-link:focus-visible { outline: 2px solid Highlight; }
 }
+
+/* Keys, e.g. of the keyboard shortcuts (the dialog of ?, and the Help tab) */
+kbd {
+  display: inline-block; min-width: 1.5em; padding: .05rem .35rem; border: 1px solid var(--input-border);
+  border-bottom-width: 2px; border-radius: 4px; background: var(--bg); font: .8rem/1.4 ui-monospace, monospace; text-align: center;
+}
+.shortcuts th { position: static; white-space: nowrap; color: var(--text); }
+.shortcuts td { color: var(--text); }
