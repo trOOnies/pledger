@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from pandas import DataFrame, Period, Timestamp
+from pandas import DataFrame, Timestamp
 
 from pledger.enums import CreditorKind, DebtRole, LedgerSide, MovementType
 from pledger.models import (
     ESTIMATED,
     Creditor,
     DebtAccount,
+    month_last_day,
     parse_month,
     price_growth,
 )
@@ -151,7 +152,7 @@ def _is_estimated(text) -> bool:
 
 
 def _month_end(month: str) -> Timestamp:
-    return Period(month, freq="M").end_time.normalize()
+    return Timestamp(month_last_day(month))
 
 
 def _service_rows(snapshot: Snapshot, start: int) -> DataFrame:

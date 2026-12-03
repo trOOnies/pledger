@@ -8,7 +8,7 @@ from pathlib import Path
 
 from pandas import DataFrame, concat
 
-from pledger.models import AccountType
+from pledger.models import AccountType, parse_month
 from pledger.web.store.base_store import StoreBase
 from pledger.web.store.common import (
     LedgerDataError,
@@ -167,7 +167,4 @@ class PlanStore(StoreBase):
 
 
 def _check_month(month: str) -> str:
-    month = month.strip()
-    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
-        raise ValueError(f"Invalid month: {month!r}")
-    return month
+    return parse_month(month, "month")

@@ -1611,8 +1611,7 @@ def parse_month(value, what: str) -> str:
 
 def next_month(month: str) -> str:
     """The month after a YYYY-MM month."""
-    year, mon = int(month[:4]), int(month[5:])
-    return f"{year + mon // 12:04d}-{mon % 12 + 1:02d}"
+    return add_months(month, 1)
 
 
 @dataclass

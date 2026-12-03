@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from pandas import DataFrame, Period
+from pandas import DataFrame
 
 from pledger.enums import AccountType, CreditorKind, MovementType
 from pledger.ledger import Ledger
@@ -14,6 +14,7 @@ from pledger.models import (
     DebtAccount,
     InvestmentAccount,
     is_foreign,
+    month_last_day,
     next_month,
 )
 from pledger.web.store import STATEMENT_COLUMN, Snapshot, cart_of, row_fingerprint
@@ -306,7 +307,7 @@ def composition(
 
 def month_end(month: str) -> str:
     """The ISO date of the last day of a YYYY-MM month."""
-    return Period(month, freq="M").end_time.date().isoformat()
+    return month_last_day(month).isoformat()
 
 
 def own_balance(snapshot: Snapshot, account: Account, month: str = "") -> float | None:
