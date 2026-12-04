@@ -368,19 +368,19 @@ class TestAccountsByType:
             groups = self.groups(text, side)
             # By currency (the base one first), then in the order of ACCOUNT_GROUPS: assets, then liabilities
             assert groups == sorted(groups, key=lambda g: [
-                "General assets", "Investment accounts", "General liabilities", "Debts &amp; loans", "Credit cards",
-                "Foreign currency assets (USD)", "Debts &amp; loans (USD)", "Credit cards (USD)",
-                "Foreign currency assets (EUR)", "Debts &amp; loans (EUR)",
+                "🏦 General assets", "📈 Investment accounts", "🧾 General liabilities", "🤝 Debts &amp; loans", "💳 Credit cards",
+                "💱 Foreign currency assets (USD)", "🤝 Debts &amp; loans (USD)", "💳 Credit cards (USD)",
+                "💱 Foreign currency assets (EUR)", "🤝 Debts &amp; loans (EUR)",
             ].index(g))
-            assert "Foreign currency assets (USD)" in groups and "Credit cards (USD)" in groups
+            assert "💱 Foreign currency assets (USD)" in groups and "💳 Credit cards (USD)" in groups
             for group in groups:
                 names = self.options(text, side, html.unescape(group))
                 assert names and names == sorted(names, key=str.casefold)
-        assert "Ud" in self.options(text, "acc_debit", "Foreign currency assets (USD)")
+        assert "Ud" in self.options(text, "acc_debit", "💱 Foreign currency assets (USD)")
 
     def test_a_single_group_is_named_too(self, settings):
         text = TestClient(create_app(settings)).get(f"/form/accounts?base_movement={SURPLUS}").text
-        assert self.groups(text, "acc_credit") == ["Credit cards (USD)"]  # only Vd
+        assert self.groups(text, "acc_credit") == ["💳 Credit cards (USD)"]  # only Vd
 
     def test_the_selected_one_stays(self, settings):
         client = TestClient(create_app(settings))

@@ -404,7 +404,7 @@ class TestDebtSides:
         r = client.get("/form/accounts", params={"base_movement": "Debt - Incurred"})
         debit, credit = r.text.split("<span>Credit")
         # Any debt account, of any currency, grouped by it: never a loan account
-        assert "<option >De</option>" in credit and '<optgroup label="Debts &amp; loans (USD)">' in credit
+        assert "<option >De</option>" in credit and '<optgroup label="🤝 Debts &amp; loans (USD)">' in credit
         assert "<option >DeD</option>" in credit and "<option >Lo</option>" not in credit
         assert "<option >Cc</option>" not in credit and "<option >Cc</option>" in debit
 
@@ -1147,7 +1147,7 @@ class TestExchangeAndCurrencyChange:
         page = client.get("/debt").text
         form = page.split('id="debt-exchange-form"')[1].split("</form>")[0]
         assert "<h2>Debt/loan exchange</h2>" in form and "(we owe them less, or they owe us more)" in form
-        assert '<optgroup label="Debts &amp; loans (USD)">' in form and "Pick its account first" in form
+        assert '<optgroup label="🤝 Debts &amp; loans (USD)">' in form and "Pick its account first" in form
         # Picking the accounts lists who of each, and the currency of the amount
         fields = client.get("/form/debt-exchange-fields", params={"acc_debit": "DeD", "acc_credit": "LoD", "who_debit": "Bob"}).text
         assert "(we owe them less)" in fields and "(they owe us less)" in fields and "(in USD)" in fields

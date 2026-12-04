@@ -15,6 +15,7 @@ from pledger.web.store import Snapshot
 from pledger.web.views.charts import line_chart
 from pledger.web.views.common import (
     ACCOUNT_GROUPS,
+    EQUITY_GROUP,
     account_group,
     grouped_composition,
     month_end_balances,
@@ -105,7 +106,7 @@ def build_accounts(snapshot: Snapshot, month: str = "", values: dict | None = No
     totals = {t: sum(a["balance"] for a in accs) for t, accs in accounts_by_type.items()}
     # The balances tables: one per group of the asset and liability accounts, then the equity ones
     group_of = {a.name: account_group(a) or a.acc_type.value for a in snapshot.accounts.values()}
-    groups = {**ACCOUNT_GROUPS, AccountType.EQUITY.value: ("⚖️", "Equity")}
+    groups = {**ACCOUNT_GROUPS, AccountType.EQUITY.value: EQUITY_GROUP}
     account_groups = [
         {"key": key, "emoji": emoji, "label": label, "type": accs[0]["type"], "accounts": accs,
          "has_own": any(a["own"] is not None for a in accs)}
