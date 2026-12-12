@@ -133,7 +133,7 @@ class TestCurrencies:
         (folder / "base_currency.csv").write_text("month;monthly_inflation\n")
         r = client.get("/currencies")
         assert r.status_code == 200
-        assert "No months in <code>base_currency.csv</code> yet." in r.text
+        assert "No months yet: add the first one with the form" in r.text
         assert "No values of USD in <code>currencies.csv</code> yet." in r.text
 
 

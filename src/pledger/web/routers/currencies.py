@@ -1,12 +1,12 @@
-"""currencies.py: the weekly values of the other currencies, in the currencies CSV."""
+"""currencies.py: the weekly values of the other currencies, and the monthly inflation of the base one."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
 from pledger.web.dependencies import StoreDep
-from pledger.web.schemas import CurrencyWeekIn
-from pledger.web.views import currency_weeks
+from pledger.web.schemas import CurrencyWeekIn, InflationIn
+from pledger.web.views import build_currencies, currency_weeks
 
 router = APIRouter(prefix="/api/currencies", tags=["currencies"])
 
@@ -28,3 +28,23 @@ def save_currency_week(store: StoreDep, week: CurrencyWeekIn):
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from None
     return {"ok": True, "date": date}
+
+
+@router.get("/inflation")
+def list_inflation(store: StoreDep):
+    """
+    The inflation of each month of the base currency (a ratio), oldest first, with the CPI at its
+    end, and the past months still estimated.
+    """
+    data = build_currencies(store.load())
+    return {"months": data["inflation_months"], "overdue": data["overdue_inflation"]}
+
+
+@router.put("/inflation")
+def save_inflation(store: StoreDep, inflation: InflationIn):
+    """Save the inflation of a month of the base currency CSV, a percentage; none leaves it estimated."""
+    try:
+        month = store.save_inflation(inflation.month, "" if inflation.value is None else inflation.value)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from None
+    return {"ok": True, "month": month}

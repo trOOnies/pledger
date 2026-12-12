@@ -152,7 +152,7 @@ you start it again.
 **A value you don't know yet is `estimated`.** That reserved word goes in a cell of
 `base_currency.csv`, `currencies.csv` or `services.csv` when there is definitely a value there,
 but not its exact one yet. pledger estimates it, and replacing the word with the real value is
-all it takes to correct it:
+all it takes to correct it, in the Currencies and Services tabs or in the file:
 
 | File | The estimate |
 | --- | --- |
@@ -543,6 +543,14 @@ From it, pledger builds a **daily customer price index (CPI)**. The CPI is 100 a
 day before the first month, and each month's inflation compounds evenly over its days. So on
 the month's last day, the CPI has grown by the whole month's inflation. On day `d` of `n`, it
 is the previous month's CPI times `(1 + inflation) ** (d / n)`.
+
+The Currencies tab lists it as **Inflation by month**, newest first, and sets it with its form (✎ on a
+row edits it; the API has `GET` and `PUT /api/currencies/inflation`), so there is no need to edit the
+file: at most to fill in many months at first. A month left empty is `estimated`, the same as the last
+known one, until its real inflation is set. The form starts on the first month still estimated, and a
+new month is the one after the last (or before the first), as none can be missing. `base_currency.csv`
+is where pledger keeps it, so don't delete it: as with the other data files, each change can be undone,
+and is in the automatic backups.
 
 The Currencies tab also shows the share of equity in the accounts in other currencies, valued
 in the base currency.

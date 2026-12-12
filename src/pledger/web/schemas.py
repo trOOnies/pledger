@@ -53,6 +53,11 @@ class ServiceValueIn(BaseModel):
     amount: float | None = None  # None clears it
 
 
+class InflationIn(BaseModel):
+    month: str  # YYYY-MM: one of the base currency CSV, the one before its first or the one after its last
+    value: float | str | None = None  # a percentage (2.9 is 2.90%); None or "estimated" if it isn't known yet
+
+
 class CurrencyWeekIn(BaseModel):
     date: str  # YYYY-MM-DD: replaces its row of the currencies CSV, else the unknown one of its week
     # Each other currency's value in the base currency, or "estimated"; those left out are emptied

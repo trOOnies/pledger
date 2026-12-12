@@ -518,12 +518,14 @@
     // Number inputs (data-money, data-number) take a number as typed, like the server (NUMBER_TEXT
     // of store/common.py): its thousands grouped by commas or not at all, a dot for decimals. Not
     // 12,50, which would be read as 1,250: the browser asks for it again before sending the form.
+    // Those with data-estimated also take the word estimated, for a value not known yet.
     const NUMBER_PATTERN = String.raw`[+\-]?(\d{1,3}(,\d{3})+|\d+)(\.\d*)?|[+\-]?\.\d+`;
     const NUMBER_HINT = "A number like 1,234.50: commas only between thousands, a dot for decimals";
     function initNumberInputs(root) {
       root.querySelectorAll("input[data-money]:not([pattern]), input[data-number]:not([pattern])").forEach((input) => {
-        input.pattern = NUMBER_PATTERN;
-        input.title ||= NUMBER_HINT;
+        const estimated = "estimated" in input.dataset;
+        input.pattern = estimated ? `${NUMBER_PATTERN}|estimated` : NUMBER_PATTERN;
+        input.title ||= estimated ? `${NUMBER_HINT}, or estimated` : NUMBER_HINT;
       });
     }
     initNumberInputs(document);

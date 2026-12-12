@@ -23,6 +23,7 @@ from pledger.web.views import (
     currency_week_form,
     debt_form_fields,
     exchange_fields,
+    inflation_form,
     invest_fields,
     ledger_link,
     new_investment_fields,
@@ -267,6 +268,22 @@ def render_currency_week_form(
             "base": snapshot.base_currency.name,
             "path": request.app.state.store.settings.currency_values_path.name,
             **currency_week_form(snapshot, date, values),
+            **extra,
+        },
+    )
+
+
+def render_inflation_form(
+    request: Request, snapshot: Snapshot, month: str = "", value: str | None = None, **extra
+):
+    """The monthly inflation form of the Currencies tab, for the base currency CSV (see views.inflation_form)."""
+    return templates.TemplateResponse(
+        request,
+        "_inflation_form.html",
+        {
+            "base": snapshot.base_currency.name,
+            "path": request.app.state.store.settings.base_currency_path.name,
+            **inflation_form(snapshot, month, value),
             **extra,
         },
     )

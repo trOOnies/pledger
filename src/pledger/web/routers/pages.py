@@ -24,6 +24,7 @@ from pledger.web.templating import (
     render_debt_exchange_form,
     render_debt_form,
     render_form,
+    render_inflation_form,
     render_invest_form,
     render_new_investment_form,
     render_person_form,
@@ -197,6 +198,7 @@ def currencies(request: Request, store: StoreDep, currency: str = "", account: s
         "conversion_form": (
             render_conversion_form(request, snapshot, {}).body.decode() if len(snapshot.currencies) > 1 else None
         ),
+        "inflation_form": render_inflation_form(request, snapshot).body.decode(),
         "week_form": (
             render_currency_week_form(request, snapshot).body.decode() if len(snapshot.currencies) > 1 else None
         ),

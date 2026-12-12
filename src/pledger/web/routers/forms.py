@@ -37,6 +37,7 @@ from pledger.web.templating import (
     render_debt_exchange_form,
     render_debt_form,
     render_form,
+    render_inflation_form,
     render_invest_form,
     render_new_investment_form,
     render_person_form,
@@ -412,6 +413,28 @@ def _save_currency_week(request: Request, store: LedgerStore, date: str, values:
         return render_currency_week_form(request, store.load(), date.strip(), values, error=str(e))
     # On to the next week to fill in
     response = render_currency_week_form(request, store.load(), success=f"Saved {saved}")
+    response.headers["HX-Trigger"] = "currencies-changed"
+    return response
+
+
+@router.get("/currencies/inflation-form")
+def inflation_form(request: Request, store: StoreDep, month: str = ""):
+    """The monthly inflation form of the Currencies tab, filled with a month's to edit it."""
+    return render_inflation_form(request, store.load(), month.strip())
+
+
+@router.post("/currencies/inflation")
+def save_inflation(
+    request: Request, store: StoreDep, month: Annotated[str, Form()] = "", value: Annotated[str, Form()] = "",
+):
+    try:
+        saved = store.save_inflation(month, value)
+    except ValueError as e:
+        return render_inflation_form(request, store.load(), month.strip(), value, error=str(e))
+    # On to the next month to fill in
+    snapshot = store.load()
+    estimated = saved in {str(m) for m in snapshot.base_currency.estimated}
+    response = render_inflation_form(request, snapshot, success=f"Saved {saved}{' as estimated' if estimated else ''}")
     response.headers["HX-Trigger"] = "currencies-changed"
     return response
 

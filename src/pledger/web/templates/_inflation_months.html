@@ -1,0 +1,31 @@
+{# The monthly inflation of the base currency, with a warning about the past months still estimated. #}
+{% from "_estimated.html" import estimated_alert %}
+{{ estimated_alert(overdue_inflation, "month", "base_currency.csv", form="inflation") }}
+<div class="panel">
+  <h2>Inflation by month <small>of {{ base.name }}, {{ inflation_months | length }} months</small></h2>
+  <div class="table-wrap">
+    <table data-sortable="inflation-monthly">
+      <thead><tr><th>Month</th><th class="num">Inflation</th><th class="num" title="At the end of the month">CPI</th><th class="num" title="The inflation of the 12 months up to this one">Last 12 months</th><th data-nosort><span class="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>
+      {% for m in inflation_months | reverse %}
+      <tr>
+        <td class="nowrap">{{ m.month }}{% if m.estimated %} <span class="muted small">(estimated)</span>{% elif m.projected %} <span class="muted small">(projected)</span>{% endif %}</td>
+        <td class="num {{ 'estimated' if m.estimated }}" data-sort="{{ m.value }}"{% if m.estimated %} title="Estimated: the last known one"{% endif %}>{{ "%.2f%%" | format(100 * m.value) }}</td>
+        <td class="num" data-sort="{{ m.cpi }}">{{ m.cpi | number }}</td>
+        <td class="num {{ 'muted' if m.last_12 is none }}" data-sort="{{ m.last_12 if m.last_12 is not none else '' }}">{{ ("%.2f%%" | format(100 * m.last_12)) if m.last_12 is not none else "-" }}</td>
+        <td class="nowrap">
+          <button class="icon edit" title="Edit" aria-label="Edit the inflation of {{ m.month }}"
+            hx-get="/currencies/inflation-form?month={{ m.month }}" hx-target="#inflation-form" hx-swap="outerHTML"
+            data-scroll-to="inflation-form">&#9998;</button>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">No months yet: add the first one with the form.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted small"><span class="estimated">In italics</span>, the estimated months: the same inflation as the last known
+    one, until their real one is set. The price index and the estimated values of the services follow from it. A new month gets its
+    estimated row when pledger starts.</p>
+</div>
