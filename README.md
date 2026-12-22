@@ -84,7 +84,7 @@ A FastAPI + HTMX UI, one tab per area:
 | 👥 **People** | Who we owe and who owes us among the people, in the debt and loan accounts of each currency, each in its currency and in all in the base one, with alerts and the movements of the month, each with what we owe whoever it names after it. The debt and loan movements of the people are added and edited here, in any currency, debt is moved between their debt and loan accounts (a *Debt/loan exchange*) or to another currency (*Change debt/loan currency*), and new people added to `creditors.yaml`. (The `Debt` menu has People, Services and Credit Cards.) |
 | 🧾 **Services** | The services, in their own debt accounts `SeD` and `SeL`, with their base movements and monthly values, what was owed to them this month and in all, and what we owe them now, with the table of monthly values and the movements of `SeD` and `SeL`. The monthly values and the payments (*New service payment*) are added here, and the payments deleted. |
 | 💳 **Credit Cards** | What we owe on each card (also in its currency, for a card in another one), what was charged and paid (card payments only) in the month, a chart of the monthly charges, the net owed over equity, and the movements of the month (charges included), each with what we owe on its card after it, and the installments of the statement of the month, made or still due, with a check of what was assigned to the statements against what was paid for them. The card payments are added and edited here, and so are the statement closing dates of each card for each month. |
-| 🛒 **Cart** | Many movements at once: a purchase at a store on a date, paid from an account, with its products in bags of a base movement (and installments, with a credit card). The carts are listed, edited and deleted here. See [Cart](#cart). |
+| 🛒 **Cart** | Many movements at once: a purchase at a store on a date, paid from an account (in any currency), with its products in bags of a base movement (and installments, with a credit card). The carts are listed, edited and deleted here. See [Cart](#cart). |
 | ✈️ **Trip** | The planned expenses of a trip, in any currency, against what was spent on it in the ledger. See [Trip](#trip). |
 | 🧾 **Split** | Splits the tab of a get-together among you and up to 7 more, says who pays whom, settles what is paid now and creates the movements of your part, debts and loans included. See [Split](#split). |
 | 🔍 **Audit** | Fill in the balances you checked by hand, without seeing pledger's, then compare them with the actual ones and, if you want, add a correction for each difference. |
@@ -366,8 +366,17 @@ move_date;base_movement;acc_debit;amount;acc_credit;comment;id;installments;cart
 2026-11-10;Basic - Fixed assets;Eq;90,000.00;Vi;Coto: Microwave;L-1337;3;1/2
 ```
 
-- A cart is paid from an asset or liability account in the base currency: not a built-in, investment
-  or debt one. The base movement of each bag must take that account on its credit side.
+- A cart is paid from an asset or liability account: not a built-in, investment or debt one. The base
+  movement of each bag must take that account on its credit side.
+- A cart paid from an account in **another currency** (say, a card in USD) has its amounts in that
+  currency, with up to 4 decimals, like a loss of the Ledger tab (see *Gains and losses in another currency* in
+  [Currencies and inflation](#currencies-and-inflation)):
+  each product is a movement in the base currency, at the value of the currency on the date of the cart
+  (the last one up to then), crediting `Fi`, with its own `Foreign currency - Sold` conversion out of the
+  account, linked to it in `conversions.csv`. The tab shows the amounts in that currency and in the base
+  one. Its bags can't be in installments, and a base movement with the account fixed on its credit side
+  can't be used. Saving the cart again replaces its conversions; deleting it deletes them, and they
+  aren't edited or deleted from the Currencies tab.
 - Saving a cart adds or replaces all of its movements together, or none of them, and leaves the rest of
   the file as it was. Editing it keeps the line and ID of each product kept, appends the new ones and
   deletes those removed; deleting it deletes all of its movements.

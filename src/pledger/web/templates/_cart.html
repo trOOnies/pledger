@@ -10,13 +10,16 @@
   {% endfor %}
 </select>
 {% endmacro %}
+{# The currency of the amounts: that of the account picked (see cart.html) #}
+{% set form_currency = foreign_accounts.get(form.account) %}
 {% macro product_row(n, p) %}
 <div class="cart-product" data-product>
   <input type="hidden" name="bags-{{ n }}-id" value="{{ p.id }}">
   <input name="bags-{{ n }}-name" value="{{ p.name }}" placeholder="Product (optional)" autocomplete="off" aria-label="Product">
   <span class="money-input">
-    <span class="prefix">{{ currency }}</span>
-    <input name="bags-{{ n }}-amount" inputmode="decimal" data-number value="{{ p.amount }}" placeholder="0.00" autocomplete="off" aria-label="Amount" data-money>
+    <span class="prefix" data-cart-prefix>{{ form_currency or currency }}</span>
+    <input name="bags-{{ n }}-amount" inputmode="decimal" data-number value="{{ p.amount }}" placeholder="0.00" autocomplete="off"
+      aria-label="Amount{% if form_currency %} in {{ form_currency }}{% endif %}" data-money="{{ 4 if form_currency }}">
   </span>
   <button type="button" class="icon" title="Remove product" aria-label="Remove this product" data-remove-product>&times;</button>
 </div>
@@ -26,7 +29,7 @@
   <legend>Bag <span data-bag-number>{{ n }}</span> · <span class="money" data-bag-total></span></legend>
   <div class="pair">
     <label>Base movement {{ base_select("bags-%s-base_movement" % n, bag.base_movement) }}</label>
-    {# Shown (and sent) only while the account is a credit card: see cart.html #}
+    {# Shown (and sent) only while the account is a credit card in the base currency: see cart.html #}
     <label data-cart-installments>
       <span>Installments <em class="optional">(1 by default)</em></span>
       <input name="bags-{{ n }}-installments" inputmode="numeric" pattern="[0-9]*" value="{{ bag.installments }}" placeholder="1" autocomplete="off"
@@ -46,7 +49,8 @@
   <aside>
     <section class="panel">
       <form id="cart-form" class="stack" hx-post="/cart/carts" hx-target="#cart"
-        data-cart-form data-credit-cards='{{ credit_cards | tojson }}' data-account-bases='{{ account_bases | tojson }}'>
+        data-cart-form data-credit-cards='{{ credit_cards | tojson }}' data-account-bases='{{ account_bases | tojson }}'
+        data-cart-currencies='{{ foreign_accounts | tojson }}'>
         {% if form.id %}
         <div class="form-head">
           <h2>Edit cart <small>{{ form.id }}</small></h2>
@@ -79,6 +83,11 @@
             {% endfor %}
           </select>
         </label>
+        {# Shown while the account is in another currency: see cart.html #}
+        <p class="muted small" data-cart-foreign-note {% if not form_currency %}hidden{% endif %}><span data-cart-account-name>{{ form.account if form_currency }}</span>
+          is in <span data-cart-currency>{{ form_currency or "" }}</span>, and so are the amounts. The Ledger gets each product in {{ base_currency }},
+          at the value of <span data-cart-currency>{{ form_currency or "" }}</span> on the date of the cart (the last one of the Currencies tab up to then),
+          through Fi with a conversion of its own, and revalues the account every week after. No installments.</p>
         <div class="stack" data-bags>
           {% for bag in form.bags %}{{ bag_fieldset(loop.index, bag) }}{% endfor %}
         </div>
@@ -113,13 +122,15 @@
             hx-get="/cart/{{ cart.id }}/edit" hx-vals='{{ {"month": month} | tojson }}' hx-target="#cart">&#9998;</button>
           <button class="icon" title="Delete" aria-label="Delete the cart {{ cart.id }}"
             hx-post="/cart/{{ cart.id }}/delete" hx-vals='{{ {"month": month} | tojson }}' hx-target="#cart"
-            hx-confirm="Delete the cart {{ cart.id }} at {{ cart.store }} and its {{ cart.products }} movement{{ 's' if cart.products != 1 }} ({{ cart.total | money }})?"
-            data-confirm-money="{{ cart.total | money }}">&times;</button>
+            hx-confirm="Delete the cart {{ cart.id }} at {{ cart.store }} and its {{ cart.products }} movement{{ 's' if cart.products != 1 }} ({{ cart.total | money_in(cart.currency) }})?"
+            data-confirm-money="{{ cart.total | money_in(cart.currency) }}">&times;</button>
         </span>
       </div>
       <div class="table-wrap">
         <table data-sortable="cart-products">
-          <thead><tr>{{ id_header() }}<th>Bag</th><th>Base movement</th><th>Product</th><th class="num">Installments</th><th class="num">Amount</th></tr></thead>
+          {% set cols = 7 if cart.currency else 6 %}
+          <thead><tr>{{ id_header() }}<th>Bag</th><th>Base movement</th><th>Product</th><th class="num">Installments</th>
+            <th class="num">Amount{% if cart.currency %} ({{ cart.currency }}){% endif %}</th>{% if cart.currency %}<th class="num">In {{ base_currency }}</th>{% endif %}</tr></thead>
           <tbody>
           {% for b in cart.bags %}
           {% for p in b.products %}
@@ -129,21 +140,24 @@
             <td class="base"><span class="badge loss">L</span> {{ b.base }}</td>
             <td class="muted money">{{ p.name }}</td>
             <td class="num">{{ b.installments if b.installments > 1 else "" }}</td>
-            <td class="num money" data-sort="{{ p.amount }}">{{ p.amount | money }}</td>
+            <td class="num money" data-sort="{{ p.amount }}">{{ p.amount | money_in(cart.currency) }}</td>
+            {% if cart.currency %}<td class="num money" data-sort="{{ p.base_amount }}">{{ p.base_amount | money }}</td>{% endif %}
           </tr>
           {% endfor %}
           {% else %}
-          <tr><td colspan="6" class="muted">No movements: they were deleted from the ledger CSV.</td></tr>
+          <tr><td colspan="{{ cols }}" class="muted">No movements: they were deleted from the ledger CSV.</td></tr>
           {% endfor %}
           </tbody>
           {% if cart.bags %}
           <tfoot>
             {% if cart.bags | length > 1 %}
             {% for b in cart.bags %}
-            <tr><td></td><td>{{ b.number }}</td><td colspan="3" class="muted">{{ b.base }}{% if b.installments > 1 %} in {{ b.installments }} installments{% endif %}</td><td class="num money">{{ b.total | money }}</td></tr>
+            <tr><td></td><td>{{ b.number }}</td><td colspan="3" class="muted">{{ b.base }}{% if b.installments > 1 %} in {{ b.installments }} installments{% endif %}</td><td class="num money">{{ b.total | money_in(cart.currency) }}</td>
+              {% if cart.currency %}<td class="num money">{{ b.products | sum(attribute="base_amount") | money }}</td>{% endif %}</tr>
             {% endfor %}
             {% endif %}
-            <tr><th colspan="5">Total</th><th class="num money">{{ cart.total | money }}</th></tr>
+            <tr><th colspan="5">Total</th><th class="num money">{{ cart.total | money_in(cart.currency) }}</th>
+              {% if cart.currency %}<th class="num money">{{ cart.base_total | money }}</th>{% endif %}</tr>
           </tfoot>
           {% endif %}
         </table>
@@ -164,14 +178,14 @@
             <td>{{ c.account }}</td>
             <td class="num">{{ c.bags | length }}</td>
             <td class="num">{{ c.products }}</td>
-            <td class="num money" data-sort="{{ c.total }}">{{ c.total | money }}</td>
+            <td class="num money" data-sort="{{ c.base_total }}">{{ c.total | money_in(c.currency) }}</td>
             <td class="nowrap">
               <button class="icon edit" title="Edit" aria-label="Edit the cart {{ c.id }}"
                 hx-get="/cart/{{ c.id }}/edit" hx-vals='{{ {"month": month} | tojson }}' hx-target="#cart">&#9998;</button>
               <button class="icon" title="Delete" aria-label="Delete the cart {{ c.id }}"
                 hx-post="/cart/{{ c.id }}/delete" hx-vals='{{ {"month": month} | tojson }}' hx-target="#cart"
-                hx-confirm="Delete the cart {{ c.id }} at {{ c.store }} and its {{ c.products }} movement{{ 's' if c.products != 1 }} ({{ c.total | money }})?"
-                data-confirm-money="{{ c.total | money }}">&times;</button>
+                hx-confirm="Delete the cart {{ c.id }} at {{ c.store }} and its {{ c.products }} movement{{ 's' if c.products != 1 }} ({{ c.total | money_in(c.currency) }})?"
+                data-confirm-money="{{ c.total | money_in(c.currency) }}">&times;</button>
             </td>
           </tr>
           {% else %}

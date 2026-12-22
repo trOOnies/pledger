@@ -9,8 +9,10 @@
   // and its fields renumbered (bags-<n>-...) in their order, as the server reads them.
   (() => {
     const amountOf = (input) => Number((input.value || "").replace(/,/g, "")) || 0;
-    const currency = {{ currency | tojson }};
-    const format = (value) => (value < 0 ? "-" : "") + currency + (/[a-z]$/i.test(currency) ? " " : "")
+    const baseCurrency = {{ currency | tojson }};
+    // The currency of the amounts: that of the account picked, if in another one (data-cart-currencies)
+    const currencyOf = (form) => JSON.parse(form.dataset.cartCurrencies)[form.querySelector("[data-cart-account]").value] || "";
+    const format = (value, currency) => (value < 0 ? "-" : "") + currency + (/[a-z]$/i.test(currency) ? " " : "")
       + Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     function fromTemplate(form, which, n) {
@@ -31,9 +33,23 @@
       });
     }
 
-    // Installments only for a credit card; base movements only those the account takes.
+    // The amounts in the currency of the account, with up to 4 decimals in another one, and its note.
+    function showCurrency(form) {
+      const foreign = currencyOf(form);
+      form.querySelectorAll("[data-bags] [data-cart-prefix]").forEach((prefix) => { prefix.textContent = foreign || baseCurrency; });
+      form.querySelectorAll("[data-bags] input[name$=-amount]").forEach((input) => {
+        input.dataset.money = foreign ? "4" : "";
+        input.setAttribute("aria-label", foreign ? `Amount in ${foreign}` : "Amount");
+      });
+      form.querySelectorAll("[data-cart-currency]").forEach((el) => { el.textContent = foreign; });
+      form.querySelector("[data-cart-account-name]").textContent = foreign ? form.querySelector("[data-cart-account]").value : "";
+      form.querySelector("[data-cart-foreign-note]").hidden = !foreign;
+    }
+
+    // Installments only for a credit card in the base currency; base movements only those the account takes.
     function refresh(form) {
       const account = form.querySelector("[data-cart-account]").value;
+      showCurrency(form);
       const card = JSON.parse(form.dataset.creditCards).includes(account);
       const takes = JSON.parse(form.dataset.accountBases)[account];
       form.querySelectorAll("[data-bags] [data-cart-installments]").forEach((label) => {
@@ -53,13 +69,14 @@
     }
 
     function totals(form) {
+      const currency = currencyOf(form) || baseCurrency;
       let total = 0;
       form.querySelectorAll("[data-bags] > [data-bag]").forEach((bag) => {
         const sum = [...bag.querySelectorAll("input[name$=-amount]")].reduce((s, i) => s + amountOf(i), 0);
-        bag.querySelector("[data-bag-total]").textContent = format(sum);
+        bag.querySelector("[data-bag-total]").textContent = format(sum, currency);
         total += sum;
       });
-      form.querySelector("[data-cart-total]").textContent = format(total);
+      form.querySelector("[data-cart-total]").textContent = format(total, currency);
       if (typeof maskMoney === "function" && document.documentElement.classList.contains("hide-money")) {
         form.querySelectorAll("[data-bag-total], [data-cart-total]").forEach((el) => delete el.dataset.masked);
         maskMoney(form);
@@ -85,6 +102,7 @@
         const n = bag.querySelector("[data-bag-number]").textContent;
         const product = fromTemplate(form, "product", n);
         bag.querySelector("[data-products]").append(product);
+        showCurrency(form);
         product.querySelector("input[name$=-name]").focus();
       } else if (e.target.closest("[data-remove-product]")) {
         e.target.closest("[data-product]").remove();

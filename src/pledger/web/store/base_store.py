@@ -282,8 +282,22 @@ class StoreBase:
         own = stored_ids(getattr(snapshot, field), self._movement_file(field)[2])[index]
         return linked_ids(snapshot).get(own)
 
+    @staticmethod
+    def _check_group_not_cart(snapshot: Snapshot, group: set[str] | None, action: str) -> None:
+        """
+        These movements linked together aren't of a cart: like the conversion of a product of
+        a cart paid in another currency, which is only edited and deleted with it.
+        """
+        if not group:
+            return
+        rows = snapshot.rows
+        for own, (_, row) in zip(stored_ids(rows, LEDGER_ID), rows.iterrows()):
+            if own in group:
+                _check_not_cart(row, action)
+
     def _delete_group(self, snapshot: Snapshot, group: set[str]) -> None:
-        """Delete the movements of these ids, in whatever CSV, all or none."""
+        """Delete the movements of these ids, in whatever CSV, all or none: never of a cart (see _check_not_cart)."""
+        self._check_group_not_cart(snapshot, group, "deleted")
         found = {}
         for field in ("rows", "investments", "conversions"):
             ids = stored_ids(getattr(snapshot, field), self._movement_file(field)[2])
