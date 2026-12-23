@@ -84,7 +84,7 @@
         <img src="{{ url_for('static', path='favicon.svg') }}?v={{ static_version('favicon.svg') }}" alt="" width="32" height="32">
         <h2 id="quit-title">Save &amp; quit pledger?</h2>
       </div>
-      <p id="quit-text" class="muted">Everything left to save is saved, and pledger stops. Run <code>make serve</code> to start it again.</p>
+      <p id="quit-text" class="muted">Everything left to save is saved, and pledger stops. Start it again the way you started it (on Windows, with <em>Start pledger.bat</em>).</p>
       <p id="quit-unsent" class="msg warn small" hidden>⚠️ What you typed in forms you didn't send will be lost.</p>
       <div class="dialog-actions">
         <button type="submit" value="cancel" class="secondary" autofocus>Cancel</button>
@@ -298,7 +298,7 @@
       return `${xhr.status} ${xhr.statusText || "Request failed"}`.trim();
     }
     document.addEventListener("htmx:responseError", (e) => showFlash(errorMessage(e.detail.xhr)));
-    const UNREACHABLE = "Can't reach pledger: is it running? Run make serve to start it again.";
+    const UNREACHABLE = "Can't reach pledger: is it running? Start it again (on Windows, with Start pledger.bat).";
     document.addEventListener("htmx:sendError", () => showFlash(UNREACHABLE));
     document.addEventListener("htmx:timeout", () => showFlash(UNREACHABLE));
 
@@ -756,7 +756,7 @@
       document.querySelector("main").innerHTML =
         '<div class="panel quit-done"><img src="{{ url_for('static', path='favicon.svg') }}?v={{ static_version('favicon.svg') }}" alt="pledger" width="72" height="72">' +
         '<h2>pledger has stopped</h2>' +
-        '<p class="muted">Everything is saved. You can close this tab; run <code>make serve</code> to start pledger again.</p></div>';
+        '<p class="muted">Everything is saved. You can close this tab. To use pledger again, start it the way you started it (on Windows, with <em>Start pledger.bat</em>).</p></div>';
       document.querySelector(".topbar").remove();
     });
 

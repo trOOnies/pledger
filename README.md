@@ -49,14 +49,63 @@ web app.
 
 ## 🚀 Quick start
 
+pledger runs on your own computer, from a copy of this repository. You need Git and Python 3.10
+or newer.
+
+### Windows
+
+No WSL, Docker or `make` needed.
+
+1. **Install Git and Python**, once (skip this if you have them). Open **PowerShell** and run:
+
+   ```powershell
+   winget install Git.Git Python.Python.3.13
+   ```
+
+2. **Get pledger.** Close PowerShell and open it again. It starts in your user folder, a good
+   place for pledger (avoid *Documents* if OneDrive syncs it). Run:
+
+   ```powershell
+   git clone https://github.com/trOOnies/pledger.git
+   ```
+
+3. **Start it.** In the new `pledger` folder, double-click **`Start pledger.bat`**. The first
+   time it installs pledger (a few minutes) and asks for the code of your currency (e.g. `ARS`,
+   `USD`, `EUR`). Then pledger opens in your browser.
+
+Leave the black window open while you use pledger: **Save & Quit**, at the top right of the app,
+stops pledger and closes the window.
+
+- **Next time**, just double-click `Start pledger.bat`. For a shortcut on the desktop,
+  right-click it and pick *Send to* > *Desktop (create shortcut)*.
+- **To update**, close pledger and double-click **`Update pledger.bat`**.
+- **If another program uses its port**, `Start pledger.bat` says so: start it from PowerShell,
+  in the `pledger` folder, with `& '.\Start pledger.bat' --port 8001`.
+- **Your data** is in the `info` folder inside `pledger`. Updates don't touch it, but **deleting
+  the folder deletes your data**: download a copy from the **Data** tab now and then. Don't edit
+  its files in Excel while pledger runs (Excel locks them, and saves its CSVs in another
+  encoding).
+
+### Linux (and WSL)
+
 ```sh
+python3 -m venv .venv && source .venv/bin/activate
 make install   # editable install with the web and dev extras
 make serve     # http://127.0.0.1:8000 (API docs at /docs, the API tab, in a new browser tab)
 ```
 
+`pledger-web --open` (or `python -m pledger.web --open`) starts it without reloading on code
+changes, and opens it in the browser.
+
+### First start
+
 pledger reads its files from `info/` in the current directory (see
-[Your data files](#-your-data-files)). Open the app, go to **Ledger** and add your first
-movement.
+[Your data files](#-your-data-files)). The first time, when there is no `info/` yet, it creates
+one with **starter data**: the accounts *Cash* and *Bank account*, a few result types and base
+movements (*Food*, *Rent*, *Salary*...) and every built-in one, in the base currency it asks for
+(`USD` when it can't ask, as when not run from a terminal). Rename them and add your own in the
+**Accounts** and **Results** tabs, then go to **Ledger** and add your first movement. An existing
+`info/` is never changed.
 
 > [!WARNING]
 > The app has no authentication, so keep it bound to `127.0.0.1`. It only answers to the
@@ -109,8 +158,8 @@ A few things are shared across tabs:
 - ↕️ The bars of Accounts, Results, Investments and Debt have an **Expand all / Collapse all**
   toggle.
 - ⏻ **Save & Quit**, in the top bar, saves what is left to save (the IDs of the rows added to the
-  CSVs by hand) and stops the server, `make serve` included. The page then says pledger has
-  stopped, and the tab can be closed.
+  CSVs by hand) and stops the server, `make serve` included (on Windows, it also closes the window
+  of `Start pledger.bat`). The page then says pledger has stopped, and the tab can be closed.
 - 💲 Amounts are shown with a `$` symbol and two decimals. Set `PLEDGER_CURRENCY` (e.g. `ARS`)
   to use another one.
 
@@ -145,9 +194,15 @@ with an environment variable:
 | `services.csv` | | `PLEDGER_SERVICES` | The monthly values of the services, a column per service |
 
 On startup, `pledger-web` checks that every one of these files (and `base_currency.csv` and
-`currencies.csv`) exists. Any missing ones are created, the YAMLs empty and the CSVs with just
-their header. pledger then lists them and exits, so you can fill in the required ones before
-you start it again.
+`currencies.csv`) exists. With none of the required ones yet, it creates the starter data (see
+[First start](#first-start)) and starts. Otherwise any missing ones are created, the YAMLs empty
+and the CSVs with just their header. pledger then lists them and exits, so you can fill in the
+required ones before you start it again.
+
+pledger writes its files as UTF-8 text, and keeps the line endings it finds (`\n` or `\r\n`). On
+Windows, a file open in another program, like Excel, can't be saved: pledger says so, and nothing
+changes until it is closed. A file Excel saved in its own encoding doesn't load until saved again
+as UTF-8 (e.g. from Notepad), and pledger names it.
 
 **A value you don't know yet is `estimated`.** That reserved word goes in a cell of
 `base_currency.csv`, `currencies.csv` or `services.csv` when there is definitely a value there,
@@ -1199,6 +1254,10 @@ make lint      # ruff check --fix
 make serve     # run the app with auto-reload
 make build     # build the package
 ```
+
+GitHub Actions runs the tests and the linter on Linux and Windows, with Python 3.10 and 3.13
+(`.github/workflows/tests.yml`). The `.bat` files are checked out with Windows line endings,
+which `cmd` needs, whatever the system (`.gitattributes`): edit them from WSL as usual.
 
 ## 📜 License
 
