@@ -296,7 +296,8 @@ revalue nothing until the first date of `currencies.csv` after it. Without a `pr
 the ledger starts on the date of its first movement.
 
 The Accounts tab groups their balances by currency or by liquidity. Its ✎ edits an asset or
-liability account in its YAML, the built-in ones too (all but its name, type and currency).
+liability account in its YAML, the built-in ones too (all but its name, type and currency), and
+the accounts an investment account moves money with (see [Investments](#investments)).
 
 ### Audit
 
@@ -677,7 +678,9 @@ accounts a movement of the investment account can have on its other side, in any
 Without the key, it can be any of them; with an empty list, none. The built-in accounts (`Fi`,
 `Eq` and the debt and loan accounts) and the other investment accounts are never left out, so they aren't listed, while
 credit cards are regular accounts. A movement in another currency that goes through `Fi` must
-still pick one of them: it is the account of the money that counts.
+still pick one of them: it is the account of the money that counts. They are set in the *Moves
+money with* field of the account in the Accounts tab (✎) or here by hand; an account it already
+has movements with can't be left out.
 
 **How movements change the investments.** The movements of the investment base movements,
 but the interest on money, are kept in `movements/investment.csv`, with the columns of

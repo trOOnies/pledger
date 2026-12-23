@@ -907,10 +907,12 @@ class InvestmentAccount(Account):
         `balance_accounts`, if it has them. They only limit the regular accounts: the
         built-in ones and the other investment accounts are never left out.
         """
-        return (
-            self.balance_accounts is None or account.built_in or isinstance(account, InvestmentAccount)
-            or account.name in self.balance_accounts
-        )
+        return self.balance_accounts is None or not self.limits(account) or account.name in self.balance_accounts
+
+    @staticmethod
+    def limits(account: Account) -> bool:
+        """Whether it is a regular account, one that `balance_accounts` can list or leave out."""
+        return not account.built_in and not isinstance(account, InvestmentAccount)
 
     def check_balance_accounts(self, accounts: dict[str, Account]) -> None:
         """Its `balance_accounts` must be regular accounts of these."""
@@ -919,7 +921,7 @@ class InvestmentAccount(Account):
             what = f"Investment account {self.name!r} {BALANCE_ACCOUNTS}"
             if account is None:
                 raise ValueError(f"{what} has an unknown account: {name!r}")
-            if account.built_in or isinstance(account, InvestmentAccount):
+            if not self.limits(account):
                 raise ValueError(f"{what} only lists regular accounts, not {name!r}: that one is never left out")
 
     def _checked_quantity(self, name: str, quantity: float) -> float:

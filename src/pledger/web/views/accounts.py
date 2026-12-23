@@ -38,7 +38,8 @@ def account_editing(account) -> dict:
     """
     What the account form needs to edit an account: its name and type, which stay, where
     its initial amount comes from if not from the form (its investments or creditors), and
-    whether it is a credit card account, always liquid.
+    whether it is a credit card account, always liquid, or an investment one, which can be
+    limited to some accounts (see InvestmentAccount.interacts_with).
     """
     return {
         "name": account.name,
@@ -49,11 +50,13 @@ def account_editing(account) -> dict:
             else None
         ),
         "credit_card": isinstance(account, CreditCardAccount),
+        "investment": isinstance(account, InvestmentAccount),
     }
 
 
 def account_values(account) -> dict:
     """The values of the account form for an account, to edit it."""
+    balance_accounts = account.balance_accounts if isinstance(account, InvestmentAccount) else None
     return {
         "acc_type": account.acc_type.value,
         "acc_name": account.name,
@@ -65,6 +68,8 @@ def account_values(account) -> dict:
         "acc_initial_date": account.initial_date.isoformat() if account.initial_date else "",
         "acc_check": account.checks[0].value if account.checks else "",
         "acc_interest_frequency": account.interest_frequency.value if account.interest_frequency else "",
+        "acc_limit_accounts": balance_accounts is not None,
+        "acc_balance_accounts": list(balance_accounts or ()),
     }
 
 
@@ -141,6 +146,8 @@ def account_form(snapshot: Snapshot, values: dict | None = None, editing: dict |
         "currencies": list(snapshot.currencies.values()),
         "check_labels": CHECK_LABELS,
         "interest_frequencies": [f.value for f in InterestFrequency],
+        # Those an investment account can be limited to
+        "regular_accounts": [a for a in snapshot.free_accounts() if InvestmentAccount.limits(a)],
         "values": values,
         "editing": editing,
     }

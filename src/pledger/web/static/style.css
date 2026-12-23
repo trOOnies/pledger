@@ -393,6 +393,11 @@ main:focus { outline: none; }  /* focused by the skip link, only to start the ke
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 fieldset.stack { border: 1px solid var(--border); border-radius: var(--radius); margin: 0; padding: .5rem .75rem .75rem; min-width: 0; }
 fieldset.stack legend { padding: 0 .25rem; font-size: .8rem; color: var(--muted); }
+/* The accounts an investment account can be limited to, shown with "Only these accounts" picked */
+.balance-accounts label.check { padding-bottom: 0; }
+.balance-accounts p { margin: 0; }
+.account-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: .5rem; padding-left: 1.25rem; }
+.balance-accounts:has(input[name="limit_accounts"][value="false"]:checked) .account-checks { display: none; }
 
 input, select, button {
   font: inherit; color: var(--text); background: var(--surface);

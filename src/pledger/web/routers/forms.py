@@ -941,11 +941,15 @@ def edit_account(
     initial_date: Annotated[str, Form()] = "",
     check: Annotated[str, Form()] = "",  # one AccountCheck value, or none
     interest_frequency: Annotated[str, Form()] = "",  # an InterestFrequency value, or none
+    # Of an investment account: whether it only moves money with these accounts; None to leave it as it is
+    limit_accounts: Annotated[bool | None, Form()] = None,
+    balance_accounts: Annotated[list[str], Form()] = [],  # noqa: B006 (FastAPI copies it)
 ):
     account = editable_account(store, name)
     try:
         store.edit_account(
-            name, description, initial_amount, is_liquid, initial_date, [check] if check else [], interest_frequency
+            name, description, initial_amount, is_liquid, initial_date, [check] if check else [], interest_frequency,
+            limit_accounts, balance_accounts,
         )
     except ValueError as e:
         values = {
@@ -953,6 +957,7 @@ def edit_account(
             "acc_currency": account.currency.name, "acc_is_liquid": is_liquid,
             "acc_initial_amount": initial_amount, "acc_initial_date": initial_date,
             "acc_check": check, "acc_interest_frequency": interest_frequency,
+            "acc_limit_accounts": limit_accounts, "acc_balance_accounts": balance_accounts,
         }
         return render_account_form(request, store, values, editing=account_editing(account), account_error=str(e))
     return render_account_form(request, store, {}, changed=True, account_success=f"Updated account {name}")

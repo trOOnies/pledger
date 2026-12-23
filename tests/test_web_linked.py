@@ -599,6 +599,61 @@ class TestBalanceAccounts:
         )
         assert store.load().accounts["Br"].balance_accounts == ("Ud",)
 
+    def edit(self, settings, **fields):
+        data = {"name": "Br", "description": "Broker", **fields}
+        return TestClient(create_app(settings)).post("/accounts/edit", data=data).text
+
+    def test_the_account_form_shows_them(self, settings):
+        client = TestClient(create_app(settings))
+        form = client.get("/accounts/edit", params={"name": "Br"}).text
+        assert 'name="limit_accounts" value="true" checked' in form
+        ticks = dict(re.findall(r'name="balance_accounts" value="(\w+)" (checked)?', form))
+        assert ticks["Ud"] == "checked" and ticks["Ca"] == "" and "Vd" in ticks
+        assert not {"Br", "Fi", "Eq", "De"} & ticks.keys()  # never left out
+        assert "limit_accounts" not in client.get("/accounts/edit", params={"name": "Ca"}).text
+
+    def test_set_in_the_account_form(self, store, settings):
+        path = settings.investments_path
+        path.write_text(
+            "# Mine\nBr:\n  # The broker\n  balance_accounts:\n  - Ud\n  investments:\n    T:\n      type: stock  # AT&T\n"
+            "      quantity: 0.00\n", encoding="utf-8",
+        )
+        before = path.read_text(encoding="utf-8")
+        assert "Updated account Br" in self.edit(settings, limit_accounts="true", balance_accounts=["Ca", "Ud"])
+        # The rest of the file stays, and so does the order of the ones it had
+        assert path.read_text(encoding="utf-8") == before.replace("  - Ud\n", "  - Ud\n  - Ca\n")
+        self.edit(settings, limit_accounts="true")
+        assert path.read_text(encoding="utf-8") == before.replace("balance_accounts:\n  - Ud\n", "balance_accounts: []\n")
+        self.edit(settings, limit_accounts="false", balance_accounts=["Ca"])
+        assert path.read_text(encoding="utf-8") == before.replace("  balance_accounts:\n  - Ud\n", "")
+        assert store.load().accounts["Br"].balance_accounts is None
+        self.edit(settings, limit_accounts="true", balance_accounts=["Ud"])
+        assert store.load().accounts["Br"].balance_accounts == ("Ud",)
+        self.edit(settings)  # without the fields, they stay
+        assert store.load().accounts["Br"].balance_accounts == ("Ud",)
+
+    @pytest.mark.parametrize("text", ["Br:\n", "Br: {}\n", "Br:\n  balance_accounts:\n    - Ca\n    - Eu\n", "Br:\n  balance_accounts: [Ca,\n    Eu]\n"])
+    def test_set_in_other_layouts(self, store, settings, text):
+        settings.investments_path.write_text(text, encoding="utf-8")
+        answer = self.edit(settings, limit_accounts="true", balance_accounts=["Ud"])
+        if "[" in text:  # over many lines: left as it is
+            assert "edit the file by hand" in answer and settings.investments_path.read_text(encoding="utf-8") == text
+        else:
+            assert store.load().accounts["Br"].balance_accounts == ("Ud",)
+
+    def test_an_account_with_movements_cannot_be_left_out(self, store, settings):
+        store.add_investment_movement("2026-02-02", BOUGHT, "Br", "Ud", "10", investment="T", quantity="1")
+        before = settings.accounts_path.read_bytes(), settings.investments_path.read_bytes()
+        r = self.edit(settings, description="Other", limit_accounts="true", balance_accounts=["Ca"])
+        assert "Br cannot move money with Ud, only with Ca (2026-02-02)" in r
+        assert re.search(r'value="Ca" checked', r)  # what was picked is kept
+        assert (settings.accounts_path.read_bytes(), settings.investments_path.read_bytes()) == before
+
+    def test_only_regular_accounts_and_only_of_an_investment_account(self, store, settings):
+        assert "unknown account: &#39;Nope&#39;" in self.edit(settings, limit_accounts="true", balance_accounts=["Nope"])
+        with pytest.raises(ValueError, match="Only an investment account can have balance_accounts, not 'Ca'"):
+            store.edit_account("Ca", "Cash", "0", limit_accounts=True)
+
     def test_the_forms_know_the_accounts_left_out(self, store, settings):
         blocked = store.load().blocked_accounts()
         assert "Ca" in blocked["Br"] and "Ud" not in blocked["Br"] and "Fi" not in blocked["Br"]
