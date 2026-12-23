@@ -1164,9 +1164,19 @@ INVEST_SOURCES = {"movements": "investments", "interest": "interest"}  # in the 
 
 
 @router.get("/form/invest-movement")
-def invest_movement_form(request: Request, store: StoreDep):
-    """A new investment movement form, e.g. to cancel editing one."""
-    return render_invest_form(request, store.load(), {})
+def invest_movement_form(
+    request: Request, store: StoreDep, move_date: str = "", move_type: str = "", base_movement: str = "",
+    acc_debit: str = "", acc_credit: str = "", currency: str = "",
+):
+    """
+    A new investment movement form, e.g. to cancel editing one, or filled in with these
+    values, e.g. the interest on money of a period without it (see views.missing_interest).
+    """
+    given = {
+        "move_date": move_date, "move_type": move_type, "base_movement": base_movement,
+        "acc_debit": acc_debit, "acc_credit": acc_credit, "currency": currency,
+    }
+    return render_invest_form(request, store.load(), {k: v for k, v in given.items() if v})
 
 
 @router.get("/investments/{source}/{index}/edit")

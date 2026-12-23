@@ -5,7 +5,13 @@ from __future__ import annotations
 import datetime as dt
 
 from pledger.enums import InterestFrequency, InvestmentType, MovementType
-from pledger.models import INVESTMENT, InvestmentAccount, next_month, rounds_to_zero
+from pledger.models import (
+    INVESTMENT,
+    InvestmentAccount,
+    month_last_day,
+    next_month,
+    rounds_to_zero,
+)
 from pledger.web.store import (
     BEFORE_COLUMN,
     BROKER_FEES,
@@ -13,6 +19,7 @@ from pledger.web.store import (
     GENERATED,
     INTEREST,
     INTEREST_ACCOUNT,
+    INTEREST_GAIN,
     INVESTMENT_COLUMN,
     QUANTITY_COLUMN,
     QUANTITY_OPTIONAL,
@@ -189,7 +196,9 @@ def missing_interest(snapshot: Snapshot) -> list[dict]:
     The accounts of the interest CSV with the periods ended by today with no movement of
     theirs, from the period of their first one on: weeks, each as its Monday, or calendar
     months (YYYY-MM), after the interest frequency of the account (see InterestFrequency), which
-    every account of the interest CSV has.
+    every account of the interest CSV has. Each account has its currency and the `dates` of its
+    periods, the date of the movement of interest of each in the form: a week's Monday, a month's
+    last day.
     """
     dates: dict[str, set[dt.date]] = {}
     for date, name in zip(snapshot.interest["move_date"], snapshot.interest[INTEREST_ACCOUNT]):
@@ -216,7 +225,11 @@ def missing_interest(snapshot: Snapshot) -> list[dict]:
                 week = Week(week.start + dt.timedelta(days=7))
         if missing:
             frequency = InterestFrequency.MONTHLY if monthly else InterestFrequency.WEEKLY
-            found.append({"name": name, "frequency": frequency.value, "periods": missing})
+            found.append({
+                "name": name, "frequency": frequency.value, "periods": missing,
+                "currency": snapshot.accounts[name].currency.name,
+                "dates": [month_last_day(p).isoformat() for p in missing] if monthly else missing,
+            })
     return found
 
 
@@ -257,6 +270,7 @@ def build_interest(snapshot: Snapshot) -> dict:
         "has_interest": bool(INTEREST & snapshot.base_movements.keys()),
         "interest_accounts": accounts,
         "missing_interest": missing_interest(snapshot),
+        "interest_gain": INTEREST_GAIN,
         "interest_totals": {k: sum(a[k] for a in accounts) for k in ("gains", "losses", "net")},
         "interest_chart": column_chart(series) if series else None,
         "interest_series": series,

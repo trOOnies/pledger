@@ -207,10 +207,20 @@
     <details class="msg warn alert" role="alert">
       <summary>⚠ {{ missing_interest | length }} account{{ "s have" if missing_interest | length > 1 else " has" }} past periods without interest.</summary>
       <p class="small">Since each account's first movement of interest, after its interest frequency (set in the
-        Accounts tab). Each week is shown by its Monday, each month as YYYY-MM.</p>
+        Accounts tab). Each week is shown by its Monday, each month as YYYY-MM.{% if invest_form %} Click one to fill
+        in the form with its <code>{{ interest_gain }}</code>, dated that Monday or the last day of the month, and enter
+        its amount.{% endif %}</p>
       <ul class="small">
         {% for a in missing_interest %}
-        <li><strong>{{ a.name }}</strong> ({{ a.periods | length }} {{ "week" if a.frequency == "weekly" else "month" }}{{ "s" if a.periods | length > 1 }}): {{ a.periods | join(", ") }}</li>
+        <li><strong>{{ a.name }}</strong> ({{ a.periods | length }} {{ "week" if a.frequency == "weekly" else "month" }}{{ "s" if a.periods | length > 1 }}):
+          {% for period in a.periods %}
+          {%- if invest_form %}
+          {%- set fill = {"move_date": a.dates[loop.index0], "move_type": "gain", "base_movement": interest_gain, "acc_debit": a.name, "currency": a.currency} -%}
+          <a href="#invest-form" hx-get="/form/invest-movement" hx-vals='{{ fill | tojson }}' hx-target="#invest-form" hx-swap="outerHTML"
+            data-scroll-to="invest-form" data-focus-field="amount"
+            title="Add the interest of {{ a.name }} of {{ period }}, dated {{ a.dates[loop.index0] }}">{{ period }}</a>
+          {%- else %}{{ period }}{% endif %}{{ ", " if not loop.last }}
+          {%- endfor %}</li>
         {% endfor %}
       </ul>
     </details>

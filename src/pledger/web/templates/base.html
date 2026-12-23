@@ -838,15 +838,20 @@
     });
 
     // Edit and copy buttons (data-scroll-to="<form id>"): once their form is filled in, it is
-    // brought into view, its first field focused, so the keyboard follows too.
+    // brought into view, its first field focused, so the keyboard follows too; with
+    // data-focus-field="<name>", that field instead, its text selected (e.g. an amount to enter).
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     document.addEventListener("htmx:afterRequest", (e) => {
-      const id = e.detail.elt.dataset?.scrollTo;
+      const { scrollTo: id, focusField } = e.detail.elt.dataset ?? {};
       if (!id || !e.detail.successful) return;
       const form = document.getElementById(id);
       if (!form) return;
       form.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
-      form.querySelector("input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)")?.focus({ preventScroll: true });
+      const named = focusField && form.elements.namedItem(focusField);
+      const field = named instanceof HTMLElement && !named.disabled ? named
+        : form.querySelector("input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)");
+      field?.focus({ preventScroll: true });
+      if (field === named) field.select?.();
     });
 
     // Keyboard shortcuts (listed in the shortcuts dialog, on ?): never while typing in a field (or

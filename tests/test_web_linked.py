@@ -2,6 +2,7 @@
 
 import datetime as dt
 import html
+import json
 import re
 from dataclasses import replace
 
@@ -292,9 +293,11 @@ class TestCardsInOtherCurrencies:
 class TestMissingInterest:
     @pytest.fixture
     def settings(self, settings):
-        with_built_in(settings.base_movements_path, (
-            "    Interest:\n      after: Invest\n      long_name: I\n      description: d\n      base_movements:\n"
-            "        gain:\n          Interest on Money (G): d\n        loss:\n          Interest on Money (L): d\n"
+        # In the Invest result type, as the interest on money of the Investments tab
+        path = settings.base_movements_path
+        path.write_text(path.read_text().replace(
+            f"          {DIVIDENDS}: d\n        loss:\n",
+            f"          {DIVIDENDS}: d\n          Interest on Money (G): d\n        loss:\n          Interest on Money (L): d\n", 1,
         ))
         with_interest_frequency(settings, Ca="weekly", Ud="weekly")
         return settings
@@ -308,12 +311,29 @@ class TestMissingInterest:
         self.write(settings, "2026-02-16;Ca;1;\n2026-02-25;Ca;1;\n2026-03-01;Ud;1;\n")
         data = build_investments(LedgerStore(settings).load())
         assert data["missing_interest"] == [
-            {"name": "Ca", "frequency": "weekly", "periods": ["2026-03-02"]},
-            {"name": "Ud", "frequency": "weekly", "periods": ["2026-03-02"]},
+            {"name": "Ca", "frequency": "weekly", "periods": ["2026-03-02"], "currency": "ARS", "dates": ["2026-03-02"]},
+            {"name": "Ud", "frequency": "weekly", "periods": ["2026-03-02"], "currency": "USD", "dates": ["2026-03-02"]},
         ]
         page = TestClient(create_app(settings)).get("/investments").text
         assert "2 accounts have past periods without interest" in page
-        assert "<strong>Ca</strong> (1 week): 2026-03-02" in page
+        assert "<strong>Ca</strong> (1 week):" in page
+        # Each period fills in the form with its interest, the focus on the amount
+        fill = {"move_date": "2026-03-02", "move_type": "gain", "base_movement": "Interest on Money (G)", "acc_debit": "Ud", "currency": "USD"}
+        assert f"hx-vals='{json.dumps(fill, sort_keys=True)}'" in page
+        assert 'data-scroll-to="invest-form" data-focus-field="amount"' in page and ">2026-03-02</a>" in page
+
+    def test_the_form_comes_filled_in(self, settings):
+        form = TestClient(create_app(settings)).get("/form/invest-movement", params={
+            "move_date": "2026-03-02", "move_type": "gain", "base_movement": "Interest on Money (G)",
+            "acc_debit": "Ud", "currency": "USD",
+        }).text
+        assert 'name="move_date" value="2026-03-02"' in form
+        assert re.search(r'name="move_type" value="gain"[^>]*checked', form)
+        assert "<option selected>Interest on Money (G)</option>" in form
+        debit = form.split('name="acc_debit"')[1].split("</select>")[0]
+        assert "<option selected>Ud</option>" in debit
+        currency = form.split('name="currency"')[1].split("</select>")[0]
+        assert "<option selected>USD</option>" in currency
 
     def test_a_monthly_account_warns_about_past_months(self, settings):
         # Today is 2026-03-11: February has ended, March hasn't
@@ -324,8 +344,11 @@ class TestMissingInterest:
         )
         self.write(settings, "2025-12-29;Ca;1;\n2026-01-05;Ca;1;\n")
         data = build_investments(LedgerStore(settings).load())
-        assert data["missing_interest"] == [{"name": "Ca", "frequency": "monthly", "periods": ["2026-02"]}]
-        assert "<strong>Ca</strong> (1 month): 2026-02" in TestClient(create_app(settings)).get("/investments").text
+        assert data["missing_interest"] == [
+            {"name": "Ca", "frequency": "monthly", "periods": ["2026-02"], "currency": "ARS", "dates": ["2026-02-28"]},
+        ]
+        page = TestClient(create_app(settings)).get("/investments").text
+        assert "<strong>Ca</strong> (1 month):" in page and ">2026-02</a>" in page and '"move_date": "2026-02-28"' in page
         self.write(settings, "2026-01-05;Ca;1;\n2026-02-23;Ca;1;\n")  # once a month is enough
         assert build_investments(LedgerStore(settings).load())["missing_interest"] == []
 

@@ -769,7 +769,9 @@ It also charts the total invested and the total result at each month end, and wa
 the movements naming an investment of no investment account. For every account of `interest.csv`,
 it warns about each week already ended without a row of that account, from the week of its first one
 on, or about each calendar month for a `monthly` one; a row of `0.00` is enough for a week (or month)
-with no interest.
+with no interest. Each week or month it names links to the investment movement form, filled in with
+its `Interest on Money (G)` debiting the account, in its currency, dated the Monday of the week or the
+last day of the month, so only the amount is left to enter.
 
 **Broker fees and other currencies.** The form of the Investments tab (or `POST
 /api/investments/movements`, with `currency` and `fees`) adds what takes several rows:
