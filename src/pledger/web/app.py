@@ -37,6 +37,7 @@ from pledger.web.routers import (
     work,
 )
 from pledger.web.store import LedgerDataError, LedgerStore, Settings
+from pledger.web.store.common import locked_message
 from pledger.web.store.history import History, describe, read_files
 from pledger.web.templating import HERE, templates
 
@@ -170,6 +171,16 @@ async def ledger_data_error(request: Request, exc: LedgerDataError):
     )
 
 
+async def permission_error(request: Request, exc: PermissionError):
+    """
+    A data file that couldn't be written, or read: on Windows, mostly one open in another program
+    (Excel). Said plainly (the flash of the page shows the detail), not as a server error.
+    """
+    message = locked_message(exc.filename) if exc.filename else f"Could not use a data file: {exc}"
+    logging.getLogger(__name__).warning("%s", message)
+    return JSONResponse({"detail": message}, status_code=423)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Freeze the ids of the rows added to the CSVs of movements while pledger was off, and
@@ -194,6 +205,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.backup_day = None  # see one_change_at_a_time
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.add_exception_handler(LedgerDataError, ledger_data_error)
+    app.add_exception_handler(PermissionError, permission_error)
     app.middleware("http")(one_change_at_a_time)  # the innermost: after the checks of same_site_only
     app.middleware("http")(content_language)
     app.middleware("http")(same_site_only)

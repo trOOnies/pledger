@@ -159,7 +159,7 @@ class StoreBase:
             snapshot.ledger().check_accounts()  # validate the whole ledger up front
             snapshot.investment_accounts()
         except (OSError, KeyError, ValueError) as e:
-            raise LedgerDataError(f"{type(e).__name__}: {e}") from e
+            raise common.load_error(e, self.settings.expected_files()) from e
         return snapshot
 
     def freeze_ids(self) -> None:
@@ -233,7 +233,7 @@ class StoreBase:
             months = [_work_month(row, deductions) for _, row in rows.iterrows()]
             WorkMonth.check_sequence(months)
         except (OSError, KeyError, ValueError) as e:
-            raise LedgerDataError(f"{type(e).__name__}: {e}") from e
+            raise common.load_error(e, [path]) from e
         return Work(months, rows)
 
     def current_row(self, snapshot: Snapshot, field: str, index: int, fingerprint: str | None):

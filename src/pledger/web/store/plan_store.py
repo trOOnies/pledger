@@ -11,13 +11,13 @@ from pandas import DataFrame, concat
 from pledger.models import AccountType, parse_month
 from pledger.web.store.base_store import StoreBase
 from pledger.web.store.common import (
-    LedgerDataError,
     _atomic_write,
     _check_name,
     _load_movements,
     _parse_amount,
     _parse_date,
     _value_on,
+    load_error,
 )
 from pledger.web.store.constants import (
     BUDGET_COLUMNS,
@@ -35,7 +35,7 @@ class PlanStore(StoreBase):
         try:
             return _load_movements(path, columns, what)
         except (OSError, ValueError) as e:
-            raise LedgerDataError(f"{type(e).__name__}: {e}") from e
+            raise load_error(e, [path]) from e
 
     @staticmethod
     def _write_plan(path: Path | None, rows: DataFrame, what: str) -> None:

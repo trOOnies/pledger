@@ -13,6 +13,7 @@ from pledger.web.store.common import (
     LedgerDataError,
     _atomic_write,
     _load_movements,
+    load_error,
     stored_ids,
 )
 from pledger.web.store.constants import AUDIT_COLUMNS, LEDGER_ID
@@ -25,7 +26,7 @@ class AuditStore(StoreBase):
         try:
             return _load_movements(self.settings.audits_path, AUDIT_COLUMNS, "audits")
         except (OSError, ValueError) as e:
-            raise LedgerDataError(f"{type(e).__name__}: {e}") from e
+            raise load_error(e, [self.settings.audits_path]) from e
 
     def _write_audit_rows(self, rows: DataFrame) -> None:
         text = io.StringIO()

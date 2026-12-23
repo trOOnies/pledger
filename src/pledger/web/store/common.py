@@ -7,6 +7,8 @@ import math
 import os
 import re
 import tempfile
+import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,6 +33,33 @@ from pledger.weeks import Week
 
 class LedgerDataError(Exception):
     """The ledger files could not be loaded or are inconsistent."""
+
+
+def _is_utf8(path: Path) -> bool:
+    """Whether this file, if there is one, is UTF-8 text, as every data file must be."""
+    try:
+        path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    except OSError:
+        pass
+    return True
+
+
+def load_error(e: Exception, paths: Iterable[Path | None]) -> LedgerDataError:
+    """
+    The LedgerDataError of data files that couldn't be loaded, one of these paths. When one
+    isn't UTF-8 text, as when Excel saves a CSV on Windows, it names it and how to fix it.
+    """
+    if isinstance(e, UnicodeDecodeError):
+        names = [path.name for path in paths if path is not None and not _is_utf8(path)]
+        if names:
+            return LedgerDataError(
+                f"{', '.join(names)} {'is' if len(names) == 1 else 'are'} not saved as UTF-8 text, as pledger "
+                "needs (Excel saves its CSVs otherwise). Open it in Notepad and save it again with the UTF-8 "
+                "encoding, or import a backup from the Data tab."
+            )
+    return LedgerDataError(f"{type(e).__name__}: {e}")
 
 
 class StaleRowError(Exception):
@@ -232,10 +261,40 @@ def _atomic_write(path: Path, text: str | bytes) -> None:
             f.flush()
             os.fsync(f.fileno())
         os.chmod(tmp, path.stat().st_mode & 0o777 if path.exists() else 0o644)
-        os.replace(tmp, path)
+        _replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+# How often, and how long apart, a file another program has open is tried again (see _replace)
+REPLACE_TRIES, REPLACE_WAIT = 5, 0.1
+
+
+def locked_message(path: Path | str) -> str:
+    """What to say when a data file can't be written: another program has it open (or forbids it)."""
+    return (
+        f"Could not save {Path(path).name}: another program, probably Excel, has it open. "
+        "Close it there and try again."
+    )
+
+
+def _replace(tmp: str, path: Path) -> None:
+    """
+    os.replace, tried again for a moment while the file is open in another program: on Windows
+    it can't be replaced then, as for an instant while an antivirus or OneDrive reads it. Still
+    locked, a PermissionError that says so (see locked_message).
+    """
+    for _ in range(REPLACE_TRIES - 1):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            time.sleep(REPLACE_WAIT)
+    try:
+        os.replace(tmp, path)
+    except PermissionError as e:
+        raise PermissionError(e.errno, locked_message(path), str(path)) from e
 
 
 def _parse_date(value: str, what: str) -> dt.date | None:
