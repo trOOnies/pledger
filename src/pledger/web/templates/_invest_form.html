@@ -10,7 +10,7 @@
     <input type="date" name="move_date" value="{{ values.move_date }}" required data-future-warning>
     <span class="hint warn" hidden>⚠️ This date is in the future.</span>
   </label>
-  {{ type_buttons(move_types, move_type, "/form/invest-bases", "#invest-bases") }}
+  <div hx-include="#invest-form [name=acc_debit], #invest-form [name=acc_credit]">{{ type_buttons(move_types, move_type, "/form/invest-bases", "#invest-bases") }}</div>
   <div id="invest-bases" class="stack">{% include "_invest_bases.html" %}</div>
   {% if not editing and currencies | length > 1 %}
   <div class="pair">

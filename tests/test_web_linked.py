@@ -661,6 +661,28 @@ class TestBalanceAccounts:
         r = TestClient(create_app(settings)).get("/form/invest-fields", params={"base_movement": BOUGHT})
         assert "data-blocked-accounts=" in r.text
 
+    def test_the_investment_goes_before_the_accounts(self, settings):
+        for base in (BOUGHT, DIVIDENDS):
+            r = TestClient(create_app(settings)).get("/form/invest-fields", params={"base_movement": base}).text
+            assert r.index('name="investment_account"') < r.index('name="investment"') < r.index('name="acc_debit"')
+
+    def test_the_investment_form_leaves_out_the_built_in_accounts(self, store, settings):
+        client = TestClient(create_app(settings))
+
+        def options(url, name, **params):
+            select = client.get(url, params=params).text.split(f'<select name="{name}"')[1].split("</select>")[0]
+            return {name: picked for picked, name in re.findall(r"<option (selected)?>(\w+)</option>", select)}
+
+        for base, side in ((BOUGHT, "acc_credit"), (DIVIDENDS, "acc_debit")):
+            found = options("/form/invest-fields", side, base_movement=base)
+            assert "Ud" in found and not {"Fi", "De", "Lo", "DeD"} & found.keys()
+        # A movement in another currency goes through Fi: editing it keeps it, also for another base movement
+        store.add_investment_movement("2026-02-02", BOUGHT, "Br", "Ud", "10", investment="T", quantity="1", currency="USD")
+        found = options("/investments/movements/0/edit", "acc_credit", fingerprint=row_fingerprint(store.load().investments.iloc[0]))
+        assert found["Fi"] == "selected" and "De" not in found
+        assert "Fi" in options("/form/invest-fields", "acc_debit", base_movement=DIVIDENDS, acc_credit="Fi")
+        assert "Fi" in options("/form/invest-bases", "acc_credit", move_type="transfer", acc_debit="Fi")
+
     def test_the_accounts_of_a_side_fixed_to_it_are_left_out(self, store):
         snapshot = store.load()
         base = snapshot.base_movements[BOUGHT]

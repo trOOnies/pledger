@@ -295,17 +295,21 @@ def delete_movement(store: StoreDep, index: int, fingerprint: Annotated[str, For
 
 
 @router.get("/form/invest-bases")
-def form_invest_bases(request: Request, store: StoreDep, move_type: str = ""):
-    return templates.TemplateResponse(
-        request, "_invest_bases.html", {**invest_fields(store.load(), move_type=move_type), "values": {}, "oob": True}
-    )
+def form_invest_bases(
+    request: Request, store: StoreDep, move_type: str = "", acc_debit: str = "", acc_credit: str = "",
+):
+    """The base movements of a type; the accounts picked are kept to pick from (see views.invest_fields)."""
+    invest = invest_fields(store.load(), move_type=move_type, keep={acc_debit, acc_credit})
+    return templates.TemplateResponse(request, "_invest_bases.html", {**invest, "values": {}, "oob": True})
 
 
 @router.get("/form/invest-fields")
-def form_invest_fields(request: Request, store: StoreDep, base_movement: str = ""):
-    return templates.TemplateResponse(
-        request, "_invest_fields.html", {**invest_fields(store.load(), base_movement), "values": {}, "oob": True}
-    )
+def form_invest_fields(
+    request: Request, store: StoreDep, base_movement: str = "", acc_debit: str = "", acc_credit: str = "",
+):
+    """The fields of a base movement; the accounts picked are kept to pick from (see views.invest_fields)."""
+    invest = invest_fields(store.load(), base_movement, keep={acc_debit, acc_credit})
+    return templates.TemplateResponse(request, "_invest_fields.html", {**invest, "values": {}, "oob": True})
 
 
 @router.get("/investments/movements")

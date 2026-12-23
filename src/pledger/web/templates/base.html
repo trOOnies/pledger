@@ -800,23 +800,37 @@
     });
 
     // Next to data-blocked-accounts (account to those it can't be with, see Snapshot.blocked_accounts),
-    // the account of one side leaves out those of the other side, dropping a picked one that
-    // no longer fits, rather than the one just picked.
-    document.addEventListener("change", (e) => {
-      const form = e.target.form;
-      const holder = form?.querySelector("[data-blocked-accounts]");
-      if (!holder || !e.target.matches("select[name=acc_debit], select[name=acc_credit], select[data-narrows]")) return;
-      const blocked = JSON.parse(holder.dataset.blockedAccounts);
+    // the account of one side leaves out those of the other side, and the investment account picked
+    // (data-narrows) those of both, e.g. for its dividends. When one is picked (`changed`), a picked
+    // account that no longer fits is dropped, rather than the one just picked; before that, it stays.
+    function leaveOutAccounts(form, changed) {
+      const blocked = JSON.parse(form.querySelector("[data-blocked-accounts]").dataset.blockedAccounts);
+      const narrowing = form.querySelector("select[data-narrows]")?.value;
+      const kept = changed?.name === "investment" ? narrowing : changed?.value;
       const [debit, credit] = ["acc_debit", "acc_credit"].map((n) => form.elements.namedItem(n));
-      const isSelect = (side) => side?.tagName === "SELECT";
-      const sides = [[debit, credit], [credit, debit]].sort(([a], [b]) => (a.value === e.target.value) - (b.value === e.target.value));
+      const sides = [[debit, credit], [credit, debit]].sort(([a], [b]) => (a?.value === kept) - (b?.value === kept));
       for (const [side, other] of sides) {
-        if (!isSelect(side)) continue;
-        const left = blocked[other?.value] ?? [];
-        for (const option of side.options) option.hidden = option.disabled = left.includes(option.value);
+        if (side?.tagName !== "SELECT") continue;
+        const left = [...(blocked[other?.value] ?? []), ...(blocked[narrowing] ?? [])];
+        for (const option of side.options) {
+          option.hidden = option.disabled = left.includes(option.value) && (Boolean(changed) || !option.selected);
+        }
+        for (const group of side.querySelectorAll("optgroup")) group.hidden = [...group.children].every((o) => o.hidden);
         if (side.selectedOptions[0]?.disabled) side.value = "";
       }
+    }
+    document.addEventListener("change", (e) => {
+      if (!e.target.form?.querySelector("[data-blocked-accounts]")) return;
+      if (e.target.matches("select[name=acc_debit], select[name=acc_credit], select[name=investment], select[data-narrows]")) {
+        leaveOutAccounts(e.target.form, e.target);
+      }
     });
+    const leaveOutAllAccounts = () => document.querySelectorAll("[data-blocked-accounts]").forEach((el) => {
+      const form = el.closest("form");
+      if (form) leaveOutAccounts(form);
+    });
+    document.addEventListener("DOMContentLoaded", leaveOutAllAccounts);
+    document.addEventListener("htmx:afterSettle", leaveOutAllAccounts);
 
     // Autofill buttons (data-autofill): fill in the fields of their form with these
     // values by name, in the browser only; nothing is saved until the form is sent.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Collection
 
 from pledger.enums import InterestFrequency, InvestmentType, MovementType
 from pledger.models import (
@@ -32,7 +33,12 @@ from pledger.web.store import (
 from pledger.web.store.common import _quantity_text
 from pledger.web.views.charts import column_chart, line_chart, with_real
 from pledger.web.views.common import grouped_composition, month_end, movement_rows
-from pledger.web.views.forms import account_fields, bases_by_type, default_move_type
+from pledger.web.views.forms import (
+    account_fields,
+    bases_by_type,
+    by_group,
+    default_move_type,
+)
 from pledger.weeks import Week
 
 INVESTMENT_TYPE_LABELS = {
@@ -430,14 +436,27 @@ def invest_filter(movements: list[dict], account: str = "", investment: str = ""
     }
 
 
-def invest_fields(snapshot: Snapshot, base_movement: str = "", move_type: str = "") -> dict:
+def _regular_sides(snapshot: Snapshot, fields: dict, keep: Collection[str]) -> dict:
+    """These account fields (see account_fields) without the built-in accounts to pick from, but those to `keep`."""
+    fields = dict(fields)
+    for side in ("debit", "credit"):
+        names = [n for n in fields[f"{side}_options"] if n in keep or not snapshot.accounts[n].built_in]
+        fields |= {f"{side}_options": names, f"{side}_groups": by_group(snapshot, names)}
+    return fields
+
+
+def invest_fields(
+    snapshot: Snapshot, base_movement: str = "", move_type: str = "", keep: Collection[str] = (),
+) -> dict:
     """
     The investment base movements to pick from for a movement type (without one,
     that of the base movement, else a loss: see default_move_type), but the
     conversions, and the fields of the selected one (the first one by default): its
     accounts, whether it names an investment ("required" with an INVESTMENT side,
     else "optional"), has a quantity ("required", "optional" or None) and can add its
-    broker `fees`, plus the known investments and the currencies to pick from.
+    broker `fees`, plus the known investments and the currencies to pick from. The built-in
+    accounts aren't there to pick, but those to `keep`: the ones a movement edited already has,
+    e.g. Fi, which those in another currency go through.
     """
     bases = {
         n: b for n, b in snapshot.invest_base_movements().items()
@@ -455,7 +474,7 @@ def invest_fields(snapshot: Snapshot, base_movement: str = "", move_type: str = 
         "move_type": move_type,
         "bases": by_type[move_type],
         "base_movement": base_movement,
-        "fields": account_fields(snapshot, base_movement),
+        "fields": _regular_sides(snapshot, account_fields(snapshot, base_movement), keep),
         "investment": None if base_movement in INTEREST else "required" if side else "optional",
         "quantity": (
             "required" if base_movement in QUANTITY_REQUIRED

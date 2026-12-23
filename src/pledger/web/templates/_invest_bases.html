@@ -1,7 +1,8 @@
 {# The investment base movements of the movement type picked, and the fields of the selected one. #}
 <label>Base movement
   {% if bases %}
-  <select name="base_movement" hx-get="/form/invest-fields" hx-target="#invest-fields" hx-swap="innerHTML">
+  <select name="base_movement" hx-get="/form/invest-fields" hx-target="#invest-fields" hx-swap="innerHTML"
+    hx-include="#invest-form [name=acc_debit], #invest-form [name=acc_credit]">
     {% for name in bases %}<option {% if name == base_movement %}selected{% endif %}>{{ name }}</option>{% endfor %}
   </select>
   {% else %}
@@ -10,4 +11,4 @@
 </label>
 {# Reloaded when an investment is added, to pick it #}
 <div id="invest-fields" class="stack" hx-get="/form/invest-fields" hx-trigger="investment-added from:body"
-  hx-include="#invest-form [name=base_movement]">{% include "_invest_fields.html" %}</div>
+  hx-include="#invest-form [name=base_movement], #invest-form [name=acc_debit], #invest-form [name=acc_credit]">{% include "_invest_fields.html" %}</div>

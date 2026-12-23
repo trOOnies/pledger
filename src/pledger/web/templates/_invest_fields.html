@@ -1,8 +1,8 @@
 {# The fields that depend on the investment base movement picked: see views.invest_fields. #}
-{% include "_account_fields.html" %}
 {% if investment %}
 {# The investment account only narrows down the investments to pick from (see data-narrows in
-   base.html); with an INVESTMENT side, it is that side's account. #}
+   base.html); with an INVESTMENT side, it is that side's account. It goes first, as it leaves
+   out the accounts it doesn't move money with (see data-blocked-accounts there). #}
 <div class="pair">
   <label>Investment account
     <select name="investment_account" data-narrows="investment" {% if not investments_by_account %}disabled{% endif %}>
@@ -28,6 +28,7 @@
 </div>
 {% if investment == "required" %}<span class="hint">A new one? Add it in <strong>New investment</strong> first.</span>{% endif %}
 {% endif %}
+{% include "_account_fields.html" %}
 {% if quantity %}
 <label><span>Quantity{% if quantity == "optional" %} <em class="optional">(optional)</em>{% endif %}</span>
   <input name="quantity" inputmode="decimal" value="{{ values.quantity }}" placeholder="0" autocomplete="off"

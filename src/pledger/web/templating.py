@@ -189,7 +189,8 @@ def render_form(request: Request, snapshot: Snapshot, values: dict, **extra):
 def render_invest_form(request: Request, snapshot: Snapshot, values: dict, **extra):
     """The new movement form of the Investments tab, for the INVEST base movements."""
     values.setdefault("move_date", dt.date.today().isoformat())
-    invest = invest_fields(snapshot, values.get("base_movement", ""), values.get("move_type", ""))
+    invest = invest_fields(snapshot, values.get("base_movement", ""), values.get("move_type", ""),
+                           {values.get("acc_debit"), values.get("acc_credit")})
     values["base_movement"] = invest["base_movement"]
     values["move_type"] = invest["move_type"]
     values["currency"] = values.get("currency") or snapshot.base_currency.name

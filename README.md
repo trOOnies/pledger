@@ -680,7 +680,10 @@ Without the key, it can be any of them; with an empty list, none. The built-in a
 credit cards are regular accounts. A movement in another currency that goes through `Fi` must
 still pick one of them: it is the account of the money that counts. They are set in the *Moves
 money with* field of the account in the Accounts tab (✎) or here by hand; an account it already
-has movements with can't be left out.
+has movements with can't be left out. The form of the Investments tab only lists them once an
+investment (or its account) is picked, also for its dividends and broker fees, whose movements
+have no investment account on their sides: those aren't checked. It leaves out the built-in
+accounts too, but the one a movement being edited already has (e.g. `Fi`).
 
 **How movements change the investments.** The movements of the investment base movements,
 but the interest on money, are kept in `movements/investment.csv`, with the columns of
