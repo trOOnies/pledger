@@ -1,8 +1,8 @@
 {# The fields that depend on the investment base movement picked: see views.invest_fields. #}
-{% include "_account_fields.html" %}
 {% if investment %}
 {# The investment account only narrows down the investments to pick from (see data-narrows in
-   base.html); with an INVESTMENT side, it is that side's account. #}
+   base.html); with an INVESTMENT side, it is that side's account. It goes first, as it leaves
+   out the accounts it doesn't move money with (see data-blocked-accounts there). #}
 <div class="pair">
   <label>Investment account
     <select name="investment_account" data-narrows="investment" {% if not investments_by_account %}disabled{% endif %}>
@@ -28,10 +28,34 @@
 </div>
 {% if investment == "required" %}<span class="hint">A new one? Add it in <strong>New investment</strong> first.</span>{% endif %}
 {% endif %}
+{% include "_account_fields.html" %}
+{# The "All" buttons (data-all) fill in what is left of the investment picked: see base.html #}
 {% if quantity %}
-<label><span>Quantity{% if quantity == "optional" %} <em class="optional">(optional)</em>{% endif %}</span>
-  <input name="quantity" inputmode="decimal" value="{{ values.quantity }}" placeholder="0" autocomplete="off"
-    {% if quantity == "required" %}required{% endif %}>
-</label>
+<div class="field">
+  <label for="invest-quantity">Quantity</label>
+  <span class="with-all">
+    <input id="invest-quantity" name="quantity" inputmode="decimal" value="{{ values.quantity }}" placeholder="0" autocomplete="off"
+      required{% if sells %} aria-describedby="invest-quantity-held"{% endif %}>
+    {% if sells %}<button type="button" class="secondary" data-all="quantity" title="Fill in the whole quantity held" disabled>All</button>{% endif %}
+  </span>
+  {% if sells %}<span class="muted small" id="invest-quantity-held" data-all-hint="quantity" hidden></span>{% endif %}
+</div>
+{% endif %}
+{% if repays %}
+<div class="field">
+  <label for="invest-repaid">Capital repaid (% of the original capital)</label>
+  <span class="with-all">
+    <input id="invest-repaid" name="repaid" inputmode="decimal" value="{{ values.repaid }}" placeholder="0" autocomplete="off"
+      required aria-describedby="invest-repaid-left">
+    <button type="button" class="secondary" data-all="repaid" title="Fill in all the capital left to be repaid" disabled>All</button>
+  </span>
+  <span class="muted small" id="invest-repaid-left" data-all-hint="repaid" hidden></span>
+</div>
+<div role="status">
+  <p class="msg warn" data-repays-all hidden>This repays <strong>all the capital left</strong> of <strong data-repays-name></strong>,
+    so pledger will also add: a <strong>price update to {{ 0 | money }}</strong> (a capital gain or loss, of what is left of
+    its amount), and a <strong>sale of its whole quantity</strong> (<span data-repays-quantity></span>) for {{ 0 | money }}.</p>
+</div>
+<p class="muted small">The quantity stays the same: the repayment lowers the amount of the investment, and so its price.</p>
 {% endif %}
 {% if oob %}{% include "_invest_fees.html" %}{% endif %}

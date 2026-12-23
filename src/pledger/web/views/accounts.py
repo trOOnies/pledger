@@ -15,6 +15,7 @@ from pledger.web.store import Snapshot
 from pledger.web.views.charts import line_chart
 from pledger.web.views.common import (
     ACCOUNT_GROUPS,
+    EQUITY_GROUP,
     account_group,
     grouped_composition,
     month_end_balances,
@@ -37,7 +38,8 @@ def account_editing(account) -> dict:
     """
     What the account form needs to edit an account: its name and type, which stay, where
     its initial amount comes from if not from the form (its investments or creditors), and
-    whether it is a credit card account, always liquid.
+    whether it is a credit card account, always liquid, or an investment one, which can be
+    limited to some accounts (see InvestmentAccount.interacts_with).
     """
     return {
         "name": account.name,
@@ -48,11 +50,13 @@ def account_editing(account) -> dict:
             else None
         ),
         "credit_card": isinstance(account, CreditCardAccount),
+        "investment": isinstance(account, InvestmentAccount),
     }
 
 
 def account_values(account) -> dict:
     """The values of the account form for an account, to edit it."""
+    balance_accounts = account.balance_accounts if isinstance(account, InvestmentAccount) else None
     return {
         "acc_type": account.acc_type.value,
         "acc_name": account.name,
@@ -64,6 +68,8 @@ def account_values(account) -> dict:
         "acc_initial_date": account.initial_date.isoformat() if account.initial_date else "",
         "acc_check": account.checks[0].value if account.checks else "",
         "acc_interest_frequency": account.interest_frequency.value if account.interest_frequency else "",
+        "acc_limit_accounts": balance_accounts is not None,
+        "acc_balance_accounts": list(balance_accounts or ()),
     }
 
 
@@ -105,7 +111,7 @@ def build_accounts(snapshot: Snapshot, month: str = "", values: dict | None = No
     totals = {t: sum(a["balance"] for a in accs) for t, accs in accounts_by_type.items()}
     # The balances tables: one per group of the asset and liability accounts, then the equity ones
     group_of = {a.name: account_group(a) or a.acc_type.value for a in snapshot.accounts.values()}
-    groups = {**ACCOUNT_GROUPS, AccountType.EQUITY.value: ("⚖️", "Equity")}
+    groups = {**ACCOUNT_GROUPS, AccountType.EQUITY.value: EQUITY_GROUP}
     account_groups = [
         {"key": key, "emoji": emoji, "label": label, "type": accs[0]["type"], "accounts": accs,
          "has_own": any(a["own"] is not None for a in accs)}
@@ -140,6 +146,8 @@ def account_form(snapshot: Snapshot, values: dict | None = None, editing: dict |
         "currencies": list(snapshot.currencies.values()),
         "check_labels": CHECK_LABELS,
         "interest_frequencies": [f.value for f in InterestFrequency],
+        # Those an investment account can be limited to
+        "regular_accounts": [a for a in snapshot.free_accounts() if InvestmentAccount.limits(a)],
         "values": values,
         "editing": editing,
     }

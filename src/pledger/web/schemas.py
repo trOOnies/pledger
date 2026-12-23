@@ -32,6 +32,7 @@ class InvestMovementIn(MovementIn):
     quantity: float | None = None  # required to buy, sell and split
     currency: str = ""  # of the amount and the fees, the base one by default
     fees: float | None = None  # broker fees, added as their own movement
+    repaid: float | None = None  # percentage of the original capital, required for a capital repayment
 
 
 class CardPaymentIn(MovementIn):
@@ -51,6 +52,11 @@ class ServiceValueIn(BaseModel):
     month: str  # YYYY-MM
     service: str  # of the debt account, with a base movement: its column of the services CSV
     amount: float | None = None  # None clears it
+
+
+class InflationIn(BaseModel):
+    month: str  # YYYY-MM: one of the base currency CSV, the one before its first or the one after its last
+    value: float | str | None = None  # a percentage (2.9 is 2.90%); None or "estimated" if it isn't known yet
 
 
 class CurrencyWeekIn(BaseModel):

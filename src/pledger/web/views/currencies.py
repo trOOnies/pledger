@@ -267,6 +267,27 @@ def inflation_months(base: Currency, today: dt.date) -> list[dict]:
     ]
 
 
+def inflation_form(snapshot: Snapshot, month: str = "", value: str | None = None) -> dict:
+    """
+    The state of the monthly inflation form: a month's inflation to edit it (empty if it is
+    estimated), or by default the first month up to the current one still estimated, else the
+    month after the last one; with the last known inflation before it, to fill it in with.
+    """
+    base = snapshot.base_currency
+    inflation, current = base.monthly_inflation, Period(snapshot.today, freq="M")
+    if not month:
+        pending = [m for m in base.estimated if m <= current]
+        month = str(min(pending) if pending else inflation.index[-1] + 1 if len(inflation) else current)
+    known = {str(m): value_text(100 * float(v)) for m, v in inflation.items() if m not in base.estimated}
+    last = max((m for m in known if m < month), default=None)
+    return {
+        "month": month,
+        "value": known.get(month, "") if value is None else value,
+        "editing": month in {str(m) for m in inflation.index},
+        "autofill": {"month": last, "fields": {"value": known[last]}} if last else None,
+    }
+
+
 def cpi_chart(base: Currency, today: dt.date) -> dict | None:
     """
     The daily CPI of the base currency, sampled to draw: one line up to the end of

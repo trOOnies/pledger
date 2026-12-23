@@ -16,9 +16,25 @@
 <ul>
   <li>Name the <strong>investment</strong> and, when buying, selling or splitting, its <strong>quantity</strong>, so
     the amounts and quantities above stay up to date.</li>
-  <li>The money comes from (or goes to) another account, such as your bank account.</li>
+  <li>The money comes from (or goes to) another account, such as your bank account. Once the investment is picked,
+    <strong>Debit</strong> and <strong>Credit</strong> only list the accounts its investment account <em>moves money
+    with</em>, set in the <a href="/help/tabs/accounts">Accounts</a> tab. The built-in accounts are never listed
+    (but when editing a movement that already has one, like <code>Fi</code>).</li>
   <li>When buying or selling, or for a dividend, fill in <strong>Broker fees</strong> to add them in one go.</li>
   <li>The <strong>Currency</strong> follows the account you pick: Pledger handles the conversion for you.</li>
+</ul>
+
+<h3>💵 Sell it all, or get its capital back</h3>
+<ul>
+  <li>When selling, <strong>All</strong> fills in the whole quantity you hold.</li>
+  <li>When a bond pays back part of its capital, add a <em>Capital repayments</em> (a Transfer) with the
+    <strong>percentage of the original capital</strong> repaid. The form shows how much is left, and
+    <strong>All</strong> fills it in. The quantity stays the same: the price goes down instead.</li>
+  <li>When it pays back <strong>all the capital left</strong>, pledger also closes the investment: its price goes to 0
+    (a capital gain or loss) and its whole quantity is sold for 0. The form tells you before you add it, and deleting
+    the repayment deletes the sale too.</li>
+  <li>If a bond had repaid part of its capital before you added it here, say how much at the bottom, in <strong>Capital
+    already repaid</strong>.</li>
 </ul>
 
 <h3>🏷️ Update prices</h3>
@@ -31,7 +47,9 @@
 <p>The interest earned or paid in a regular account with an <strong>interest frequency</strong> (set in the
   <a href="/help/tabs/accounts">Accounts</a> tab) is added by picking an <em>Interest on Money</em> base movement, with
   no investment. It gets a section of its own, by account and month by month, and counts towards the total result. It
-  warns about each past week without interest of a weekly account, or each past month of a monthly one.</p>
+  warns about each past week without interest of a weekly account, or each past month of a monthly one: click one
+  to fill in the form with its <em>Interest on Money (G)</em>, the account and its currency, dated that Monday or the
+  last day of the month, and type the amount (<code>0</code> if there was none).</p>
 
 <h3>🔎 Movements</h3>
 <p>The <em>Investment account</em>, <em>Investment</em> and <em>Base movement</em> filters narrow the movements down

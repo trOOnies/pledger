@@ -49,6 +49,7 @@ def create_investment_movement(store: StoreDep, movement: InvestMovementIn):
     fields = movement.model_dump()
     fields["quantity"] = "" if movement.quantity is None else movement.quantity
     fields["fees"] = "" if movement.fees is None else movement.fees
+    fields["repaid"] = "" if movement.repaid is None else movement.repaid
     try:
         store.add_investment_movement(**fields)
     except ValueError as e:

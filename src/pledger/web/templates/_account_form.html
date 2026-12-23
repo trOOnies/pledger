@@ -81,6 +81,24 @@
       </select>
     </label>
   </div>
+  {% if editing.investment %}
+  {# The accounts to pick from only show with the second option (see style.css) #}
+  <fieldset class="stack balance-accounts">
+    <legend>Moves money with</legend>
+    <label class="check"><input type="radio" name="limit_accounts" value="false" {% if not values.acc_limit_accounts %}checked{% endif %}> Any account</label>
+    <label class="check"><input type="radio" name="limit_accounts" value="true" {% if values.acc_limit_accounts %}checked{% endif %}> Only these accounts</label>
+    <div class="account-checks" role="group" aria-label="Accounts it moves money with" aria-describedby="balance-accounts-hint">
+      {% for a in regular_accounts %}
+      <label class="check" title="{{ a.description }}">
+        <input type="checkbox" name="balance_accounts" value="{{ a.name }}" {% if a.name in values.acc_balance_accounts %}checked{% endif %}>
+        {{ a.name }}
+      </label>
+      {% endfor %}
+    </div>
+    <p class="muted small" id="balance-accounts-hint">Where it can take money from or put money into. The built-in accounts
+      (like <code>Fi</code> and <code>Eq</code>) and the other investment accounts are always allowed.</p>
+  </fieldset>
+  {% endif %}
   <p class="muted small">The initial amount is in the account's currency. Without an initial date, the account starts on the first date of the ledger (the initial week of the <code>previous_month</code> of the accounts YAML, if set).</p>
   <p class="muted small">A check is on the balance at the end of each day: never negative (net positive) or always 0.00 (net zero). Movements breaking it are rejected.</p>
   <p class="muted small">Set an interest frequency only for an account that earns or pays interest on money: it then

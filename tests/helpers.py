@@ -91,6 +91,7 @@ INVEST_YAML = (
 INVEST_TRANSFERS_YAML = (
     "    Investment - Bought:\n      description: d\n      debit: INVESTMENT\n"
     "    Investment - Sold:\n      description: d\n      credit: INVESTMENT\n"
+    "    Capital repayments:\n      description: d\n      credit: INVESTMENT\n"
     "    Adjust: Set by pledger\n"
 )
 

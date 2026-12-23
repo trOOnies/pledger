@@ -3,29 +3,45 @@
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Collection
 
 from pledger.enums import InterestFrequency, InvestmentType, MovementType
-from pledger.models import INVESTMENT, InvestmentAccount, next_month, rounds_to_zero
+from pledger.models import (
+    INVESTMENT,
+    InvestmentAccount,
+    month_last_day,
+    next_month,
+    rounds_to_zero,
+)
 from pledger.web.store import (
     BEFORE_COLUMN,
     BROKER_FEES,
+    CAPITAL_REPAYMENT,
     FEE_BASES,
     GENERATED,
     INTEREST,
     INTEREST_ACCOUNT,
+    INTEREST_GAIN,
     INVESTMENT_COLUMN,
+    INVESTMENT_SOLD,
     QUANTITY_COLUMN,
-    QUANTITY_OPTIONAL,
     QUANTITY_REQUIRED,
+    REPAID_COLUMN,
     Snapshot,
     interest_fingerprint,
     is_capital,
     row_fingerprint,
 )
 from pledger.web.store.common import _quantity_text
+from pledger.web.store.investments import capital_left
 from pledger.web.views.charts import column_chart, line_chart, with_real
 from pledger.web.views.common import grouped_composition, month_end, movement_rows
-from pledger.web.views.forms import account_fields, bases_by_type, default_move_type
+from pledger.web.views.forms import (
+    account_fields,
+    bases_by_type,
+    by_group,
+    default_move_type,
+)
 from pledger.weeks import Week
 
 INVESTMENT_TYPE_LABELS = {
@@ -100,6 +116,7 @@ def build_investments(snapshot: Snapshot) -> dict:
             "quantity": h["total_quantity"],
             # Amount per unit; none without a quantity.
             "price": h["total_amount"] / h["total_quantity"] if h["total_quantity"] else None,
+            "capital_left": capital_left(h),
             **results_of(a, name),
         }
         for a in accounts
@@ -144,6 +161,7 @@ def build_investments(snapshot: Snapshot) -> dict:
         "holdings": holdings,
         "held": held,  # the totals of the holdings
         "has_fees": BROKER_FEES in result_bases,
+        "has_repaid": any(h["capital_left"] < 100 for h in holdings),
         "closed": closed,
         "result_bases": result_bases,
         "has_capital": bool(capital),
@@ -189,7 +207,9 @@ def missing_interest(snapshot: Snapshot) -> list[dict]:
     The accounts of the interest CSV with the periods ended by today with no movement of
     theirs, from the period of their first one on: weeks, each as its Monday, or calendar
     months (YYYY-MM), after the interest frequency of the account (see InterestFrequency), which
-    every account of the interest CSV has.
+    every account of the interest CSV has. Each account has its currency and the `dates` of its
+    periods, the date of the movement of interest of each in the form: a week's Monday, a month's
+    last day.
     """
     dates: dict[str, set[dt.date]] = {}
     for date, name in zip(snapshot.interest["move_date"], snapshot.interest[INTEREST_ACCOUNT]):
@@ -216,7 +236,11 @@ def missing_interest(snapshot: Snapshot) -> list[dict]:
                 week = Week(week.start + dt.timedelta(days=7))
         if missing:
             frequency = InterestFrequency.MONTHLY if monthly else InterestFrequency.WEEKLY
-            found.append({"name": name, "frequency": frequency.value, "periods": missing})
+            found.append({
+                "name": name, "frequency": frequency.value, "periods": missing,
+                "currency": snapshot.accounts[name].currency.name,
+                "dates": [month_last_day(p).isoformat() for p in missing] if monthly else missing,
+            })
     return found
 
 
@@ -257,6 +281,7 @@ def build_interest(snapshot: Snapshot) -> dict:
         "has_interest": bool(INTEREST & snapshot.base_movements.keys()),
         "interest_accounts": accounts,
         "missing_interest": missing_interest(snapshot),
+        "interest_gain": INTEREST_GAIN,
         "interest_totals": {k: sum(a[k] for a in accounts) for k in ("gains", "losses", "net")},
         "interest_chart": column_chart(series) if series else None,
         "interest_series": series,
@@ -342,7 +367,7 @@ def build_invest_movements(snapshot: Snapshot) -> list[dict]:
     for m, (_, row) in zip(movement_rows(snapshot, generated, snapshot.ledger(generated))[::-1], capital.iterrows()):
         before.setdefault(row[BEFORE_COLUMN], []).append({
             **m, "fingerprint": "", "editable": False,
-            "account": account_of(m, row[INVESTMENT_COLUMN]), "investment": row[INVESTMENT_COLUMN], "quantity": "",
+            "account": account_of(m, row[INVESTMENT_COLUMN]), "investment": row[INVESTMENT_COLUMN], "quantity": "", "repaid": "",
         })
     movements = []
     for source, rows, generated, fingerprint in (
@@ -359,6 +384,7 @@ def build_invest_movements(snapshot: Snapshot) -> list[dict]:
                 **m, "index": i, "fingerprint": fingerprint(row), "source": source, "editable": True,
                 "account": account_of(m, investment),  # the investment account, if any
                 "investment": investment, "quantity": row.get(QUANTITY_COLUMN, ""),
+                "repaid": row.get(REPAID_COLUMN, "") if source == "investments" else "",
             })
         if source == "investments":
             movements.extend(before.pop("", []))  # of the prices, at the end of their date
@@ -416,14 +442,27 @@ def invest_filter(movements: list[dict], account: str = "", investment: str = ""
     }
 
 
-def invest_fields(snapshot: Snapshot, base_movement: str = "", move_type: str = "") -> dict:
+def _regular_sides(snapshot: Snapshot, fields: dict, keep: Collection[str]) -> dict:
+    """These account fields (see account_fields) without the built-in accounts to pick from, but those to `keep`."""
+    fields = dict(fields)
+    for side in ("debit", "credit"):
+        names = [n for n in fields[f"{side}_options"] if n in keep or not snapshot.accounts[n].built_in]
+        fields |= {f"{side}_options": names, f"{side}_groups": by_group(snapshot, names)}
+    return fields
+
+
+def invest_fields(
+    snapshot: Snapshot, base_movement: str = "", move_type: str = "", keep: Collection[str] = (),
+) -> dict:
     """
     The investment base movements to pick from for a movement type (without one,
     that of the base movement, else a loss: see default_move_type), but the
     conversions, and the fields of the selected one (the first one by default): its
     accounts, whether it names an investment ("required" with an INVESTMENT side,
-    else "optional"), has a quantity ("required", "optional" or None) and can add its
-    broker `fees`, plus the known investments and the currencies to pick from.
+    else "optional"), has a quantity ("required" or None) and can add its
+    broker `fees`, plus the known investments and the currencies to pick from. The built-in
+    accounts aren't there to pick, but those to `keep`: the ones a movement edited already has,
+    e.g. Fi, which those in another currency go through.
     """
     bases = {
         n: b for n, b in snapshot.invest_base_movements().items()
@@ -441,13 +480,11 @@ def invest_fields(snapshot: Snapshot, base_movement: str = "", move_type: str = 
         "move_type": move_type,
         "bases": by_type[move_type],
         "base_movement": base_movement,
-        "fields": account_fields(snapshot, base_movement),
+        "fields": _regular_sides(snapshot, account_fields(snapshot, base_movement), keep),
         "investment": None if base_movement in INTEREST else "required" if side else "optional",
-        "quantity": (
-            "required" if base_movement in QUANTITY_REQUIRED
-            else "optional" if base_movement in QUANTITY_OPTIONAL
-            else None
-        ),
+        "quantity": "required" if base_movement in QUANTITY_REQUIRED else None,
+        "sells": base_movement == INVESTMENT_SOLD,  # its quantity can be all that is held (see holdings_left)
+        "repays": base_movement == CAPITAL_REPAYMENT,  # a percentage of the original capital
         "fees": base_movement in FEE_BASES and BROKER_FEES in bases,
         # Those of the investments YAML and those only in the ledger, by account
         "investments_by_account": {
@@ -458,6 +495,58 @@ def invest_fields(snapshot: Snapshot, base_movement: str = "", move_type: str = 
             a.name: a.currency.name for a in snapshot.free_accounts() if not isinstance(a, InvestmentAccount)
         },
     }
+
+
+def holdings_left(snapshot: Snapshot) -> dict[str, dict[str, dict]]:
+    """
+    What the "All" buttons of the movement form fill in, by investment account and
+    investment: the `quantity` held, and the percentage `left` to be repaid of its original capital.
+    """
+    return {
+        a.name: {n: {"quantity": round(h["total_quantity"], 6), "left": capital_left(h)} for n, h in a.investments.items()}
+        for a in snapshot.investment_accounts()
+    }
+
+
+def own_holding(snapshot: Snapshot, index: int) -> dict:
+    """
+    What a row of the investments CSV takes from what holdings_left has of its investment, so
+    that editing it can take all of it again: the `quantity` out and the percentage `left` repaid.
+    """
+    row = snapshot.investments.iloc[index]
+    debit = isinstance(snapshot.accounts[row["acc_debit"]], InvestmentAccount)
+    units = float(str(row[QUANTITY_COLUMN]).replace(",", "") or 0)
+    return {
+        "account": row["acc_debit"] if debit else row["acc_credit"], "investment": row[INVESTMENT_COLUMN].strip(),
+        "quantity": -units if debit else units,
+        "left": float(str(row.get(REPAID_COLUMN, "")).replace(",", "") or 0),
+    }
+
+
+REPAID_TYPES = {InvestmentType.PUBLIC_BOND, InvestmentType.PRIVATE_BOND}  # those with capital that is repaid
+
+
+def repaid_rows(snapshot: Snapshot, entered: dict[tuple[str, str], str] | None = None) -> list[dict]:
+    """
+    The bonds held of the investments YAML, and its other investments with capital repaid, each
+    with the percentage of its original capital repaid `before` its first movement (what is
+    `entered` for it, by account and name, if any), `since` then, and `left`.
+    """
+    rows = []
+    for a in snapshot.investment_accounts():
+        initial = snapshot.accounts[a.name].investments
+        for name, h in sorted(a.investments.items()):
+            if name not in initial:
+                continue
+            before = initial[name].get(REPAID_COLUMN, 0.0)
+            if not h.get(REPAID_COLUMN) and (h["investment"].type not in REPAID_TYPES or is_closed(h)):
+                continue
+            rows.append({
+                "account": a.name, "name": name, "quantity": h["total_quantity"],
+                "before": (entered or {}).get((a.name, name), _quantity_text(before) if before else ""),
+                "since": round(h.get(REPAID_COLUMN, 0.0) - before, 6), "left": capital_left(h),
+            })
+    return rows
 
 
 def price_rows(snapshot: Snapshot, entered: dict[tuple[str, str], str] | None = None) -> list[dict]:

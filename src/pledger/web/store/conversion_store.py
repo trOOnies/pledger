@@ -73,6 +73,7 @@ class ConversionStore(StoreBase):
         """
         snapshot = self.load()
         self.current_row(snapshot, "conversions", index, fingerprint)
+        self._check_group_not_cart(snapshot, self._linked_group(snapshot, "conversions", index), "edited")
         new_row = _conversion_row(snapshot, move_date, base_movement, acc_debit, acc_credit, amount_base, amount_other, comment)
         new_row = {col: v for col, v in new_row.items() if col in CONVERSION_COLUMNS}  # keep the other columns
         conversions = _with_row(snapshot.conversions, index, new_row)

@@ -140,7 +140,7 @@
     <h2>Investments</h2>
     <div class="table-scroll">
     <table data-sortable="investments">
-      <thead><tr><th>Investment</th><th>Type</th><th>Account</th><th class="num">Quantity</th><th class="num" title="Its last price: amount over quantity">Price</th><th class="num">Amount</th><th class="num">Share</th>{{ result_heads() }}{% if has_fees %}<th class="num" title="The broker fees as a share of the amount; - without fees or a positive amount">Fees over amount</th>{% endif %}</tr></thead>
+      <thead><tr><th>Investment</th><th>Type</th><th>Account</th><th class="num">Quantity</th><th class="num" title="Its last price: amount over quantity">Price</th><th class="num">Amount</th><th class="num">Share</th>{{ result_heads() }}{% if has_fees %}<th class="num" title="The broker fees as a share of the amount; - without fees or a positive amount">Fees over amount</th>{% endif %}{% if has_repaid %}<th class="num" title="The percentage of its original capital left to be repaid">Capital left</th>{% endif %}</tr></thead>
       <tbody>
       {% for h in holdings %}
       <tr>
@@ -153,9 +153,10 @@
         <td class="num muted" data-sort="{{ h.share }}">{{ '%.1f' | format(h.share) }}%</td>
         {{ result_cells(h) }}
         {% if has_fees %}{{ fees_cell(h) }}{% endif %}
+        {% if has_repaid %}<td class="num {{ 'muted' if h.capital_left == 100 }}" data-sort="{{ h.capital_left }}">{{ h.capital_left | quantity }}%</td>{% endif %}
       </tr>
       {% else %}
-      <tr><td colspan="{{ 7 + result_bases | length + (1 if has_capital else 0) + (1 if has_results else 0) + (1 if has_fees else 0) }}" class="muted">No investments.</td></tr>
+      <tr><td colspan="{{ 7 + result_bases | length + (1 if has_capital else 0) + (1 if has_results else 0) + (1 if has_fees else 0) + (1 if has_repaid else 0) }}" class="muted">No investments.</td></tr>
       {% endfor %}
       </tbody>
       {% if holdings | length > 1 %}
@@ -166,6 +167,7 @@
         <th class="num muted">100.0%</th>
         {{ result_cells(held) }}
         {% if has_fees %}{{ fees_cell(held) }}{% endif %}
+        {% if has_repaid %}<th></th>{% endif %}
       </tr>
       </tfoot>
       {% endif %}
@@ -207,10 +209,20 @@
     <details class="msg warn alert" role="alert">
       <summary>⚠ {{ missing_interest | length }} account{{ "s have" if missing_interest | length > 1 else " has" }} past periods without interest.</summary>
       <p class="small">Since each account's first movement of interest, after its interest frequency (set in the
-        Accounts tab). Each week is shown by its Monday, each month as YYYY-MM.</p>
+        Accounts tab). Each week is shown by its Monday, each month as YYYY-MM.{% if invest_form %} Click one to fill
+        in the form with its <code>{{ interest_gain }}</code>, dated that Monday or the last day of the month, and enter
+        its amount.{% endif %}</p>
       <ul class="small">
         {% for a in missing_interest %}
-        <li><strong>{{ a.name }}</strong> ({{ a.periods | length }} {{ "week" if a.frequency == "weekly" else "month" }}{{ "s" if a.periods | length > 1 }}): {{ a.periods | join(", ") }}</li>
+        <li><strong>{{ a.name }}</strong> ({{ a.periods | length }} {{ "week" if a.frequency == "weekly" else "month" }}{{ "s" if a.periods | length > 1 }}):
+          {% for period in a.periods %}
+          {%- if invest_form %}
+          {%- set fill = {"move_date": a.dates[loop.index0], "move_type": "gain", "base_movement": interest_gain, "acc_debit": a.name, "currency": a.currency} -%}
+          <a href="#invest-form" hx-get="/form/invest-movement" hx-vals='{{ fill | tojson }}' hx-target="#invest-form" hx-swap="outerHTML"
+            data-scroll-to="invest-form" data-focus-field="amount"
+            title="Add the interest of {{ a.name }} of {{ period }}, dated {{ a.dates[loop.index0] }}">{{ period }}</a>
+          {%- else %}{{ period }}{% endif %}{{ ", " if not loop.last }}
+          {%- endfor %}</li>
         {% endfor %}
       </ul>
     </details>
@@ -312,7 +324,7 @@
     </section>
   </aside>
   {% if invest_form %}
-  <section id="invest-movements" hx-get="/investments/movements" hx-include="#invest-filter" hx-trigger="investments-changed from:body, prices-changed from:body">
+  <section id="invest-movements" hx-get="/investments/movements" hx-include="#invest-filter" hx-trigger="investments-changed from:body, prices-changed from:body, repaid-changed from:body">
     {% include "_invest_movements.html" %}
   </section>
   {% endif %}
@@ -323,6 +335,15 @@
   {# Refreshed with the investments, keeping what was typed in #}
   <div hx-get="/form/prices" hx-trigger="investment-added from:body, investments-changed from:body" hx-include="#prices-form" hx-target="#prices-form" hx-swap="outerHTML">
     {{ prices_form | safe }}
+  </div>
+</section>
+{% endif %}
+{% if repaid_form %}
+<section class="panel">
+  <h2>Capital already repaid</h2>
+  {# Refreshed with the investments, keeping what was typed in #}
+  <div hx-get="/form/repaid" hx-trigger="investment-added from:body, investments-changed from:body" hx-include="#repaid-form" hx-target="#repaid-form" hx-swap="outerHTML">
+    {{ repaid_form | safe }}
   </div>
 </section>
 {% endif %}

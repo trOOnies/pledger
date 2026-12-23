@@ -285,6 +285,14 @@ class TestWeeklyValues(Base):
         # Nothing missing: the current week
         assert 'value="2026-03-09"' in client.get("/currencies/week-form").text
 
+    def test_the_forms_take_the_word_estimated(self, settings):
+        """The fields that may be estimated say so, for the browser not to refuse the word (see initNumberInputs)."""
+        self.write(settings, "2026-01;1%\n", "2026-02-16;1000\n2026-03-09;estimated\n", "2026-01;100.00;\n")
+        client = TestClient(create_app(settings))
+        week = client.get("/currencies/week-form?date=2026-03-09").text
+        assert 'value="estimated"' in week and 'data-money="6" data-estimated>' in week
+        assert client.get("/services/form").text.count("data-money data-estimated>") == 2  # Rent and Gas
+
     def test_the_form_shows_its_errors(self, settings):
         self.write(settings, "2026-01;1%\n", "2026-02-16;1000\n")
         response = TestClient(create_app(settings)).post("/currencies/weeks", data={"date": "2026-02-23", "currency:USD": "-1"})
@@ -300,3 +308,101 @@ class TestWeeklyValues(Base):
         assert data["week_currencies"] == ["USD"]
         assert data["missing_weeks"] == [{"currency": "USD", "weeks": ["2026-03-02"]}]
         assert client.put("/api/currencies", json={"date": "2026-02-23", "values": {"USD": "x"}}).status_code == 422
+
+
+class TestMonthlyInflation(Base):
+    """The monthly inflation of the base currency, set from the Currencies tab."""
+
+    @staticmethod
+    def inflation_csv(settings):
+        return settings.base_currency_path.read_text().removeprefix("month;monthly_inflation\n")
+
+    def test_a_known_value_replaces_the_estimate_and_what_follows(self, settings):
+        self.write(settings, "2026-01;10%\n2026-02;estimated\n2026-03;estimated\n", services="2026-01;100;\n2026-03;estimated;\n")
+        store = LedgerStore(settings)
+        assert dict(service_months(store.load()))["2026-03"]["Rent"] == pytest.approx(121)
+        assert store.save_inflation("2026-02", "20") == "2026-02"
+        assert self.inflation_csv(settings) == "2026-01;10%\n2026-02;20.00%\n2026-03;estimated\n"
+        snapshot = store.load()
+        assert list(snapshot.base_currency.monthly_inflation) == pytest.approx([0.1, 0.2, 0.2])
+        assert dict(service_months(snapshot))["2026-03"]["Rent"] == pytest.approx(144)
+
+    @pytest.mark.parametrize(("value", "cell"), [
+        ("2.9", "2.90%"), (" 2.9 % ", "2.90%"), (2.125, "2.125%"), ("-0.5", "-0.50%"), ("0", "0.00%"),
+        ("1,234.5", "1234.50%"), ("", "estimated"), ("Estimated", "estimated"),
+    ])
+    def test_values(self, settings, value, cell):
+        self.write(settings, "2026-01;1%\n2026-02;2%\n")
+        LedgerStore(settings).save_inflation("2026-02", value)
+        assert self.inflation_csv(settings) == f"2026-01;1%\n2026-02;{cell}\n"
+
+    def test_new_months_go_at_either_end(self, settings):
+        self.write(settings, "")
+        store = LedgerStore(settings)
+        for month, value in (("2026-01", "1"), ("2026-02", ""), ("2025-12", "3")):
+            store.save_inflation(month, value)
+        assert self.inflation_csv(settings) == "2025-12;3.00%\n2026-01;1.00%\n2026-02;estimated\n"
+
+    def test_every_other_byte_is_kept(self, settings):
+        path = settings.base_currency_path
+        path.write_bytes(b"\xef\xbb\xbfmonth;monthly_inflation;note\r\n2026-01;1.5;a\r\n\r\n2026-02;estimated;b")
+        store = LedgerStore(settings)
+        store.save_inflation("2026-02", "2")
+        store.save_inflation("2026-03", "3")
+        assert path.read_bytes() == (
+            b"\xef\xbb\xbfmonth;monthly_inflation;note\r\n2026-01;1.5;a\r\n\r\n2026-02;2.00%;b\r\n2026-03;3.00%;"
+        )
+
+    @pytest.mark.parametrize(("month", "value", "error"), [
+        ("2026-04", "1", "next one to add is 2026-03, or 2025-12 before"),
+        ("2026-1", "1", "Invalid month"),
+        ("2026-02", "x", "Invalid inflation of 2026-02"),
+        ("2026-02", "2,5", "Invalid inflation of 2026-02"),
+        ("2026-02", "-100", "above -100%"),
+        ("2026-01", "", "no known inflation before it"),
+        ("2025-12", "estimated", "no known inflation before it"),
+    ])
+    def test_wrong_values_change_nothing(self, settings, month, value, error):
+        self.write(settings, "2026-01;1%\n2026-02;2%\n")
+        with pytest.raises(ValueError, match=error):
+            LedgerStore(settings).save_inflation(month, value)
+        assert self.inflation_csv(settings) == "2026-01;1%\n2026-02;2%\n"
+
+    def test_the_form_goes_through_the_estimated_months(self, settings):
+        self.write(settings, "2026-01;1%\n2026-02;estimated\n2026-03;estimated\n")
+        client = TestClient(create_app(settings))
+        page = client.get("/currencies").text
+        assert "1 past month still estimated" in page and "with the inflation form" in page
+        assert "Edit inflation of 2026-02" in page and "Fill in the one of 2026-01" in page
+        r = client.post("/currencies/inflation", data={"month": "2026-02", "value": "2.5"})
+        assert "Saved 2026-02<" in r.text and r.headers["HX-Trigger"] == "currencies-changed"
+        assert "Edit inflation of 2026-03" in r.text and "(2.50%)" in r.text  # the next one, and its estimate
+        assert "still estimated" not in client.get("/currencies").text
+        r = client.post("/currencies/inflation", data={"month": "2026-03", "value": ""})
+        assert "Saved 2026-03 as estimated" in r.text
+        r = client.post("/currencies/inflation", data={"month": "2026-03", "value": "3"})
+        assert "New month of inflation" in r.text and 'value="2026-04"' in r.text
+        assert 'name="value" inputmode="decimal" value="2.50"' in client.get("/currencies/inflation-form?month=2026-02").text
+        r = client.post("/currencies/inflation", data={"month": "2026-03", "value": "x"})
+        assert 'class="msg error"' in r.text and 'value="x"' in r.text and "HX-Trigger" not in r.headers
+
+    def test_it_can_be_undone(self, settings):
+        self.write(settings, "2026-01;1%\n2026-02;1%\n2026-03;estimated\n")
+        with TestClient(create_app(settings)) as client:
+            before = self.inflation_csv(settings)
+            client.post("/currencies/inflation", data={"month": "2026-03", "value": "9"})
+            assert "2026-03;9.00%" in self.inflation_csv(settings)
+            assert client.post("/api/data/undo").status_code == 200
+            assert self.inflation_csv(settings) == before
+
+    def test_the_api(self, settings):
+        self.write(settings, "2026-01;1%\n2026-02;estimated\n")
+        client = TestClient(create_app(settings))
+        assert client.get("/api/currencies/inflation").json()["overdue"] == ["2026-02"]
+        url = "/api/currencies/inflation"
+        assert client.put(url, json={"month": "2026-02", "value": 2.9}).json() == {"ok": True, "month": "2026-02"}
+        data = client.get(url).json()
+        assert data["overdue"] == [] and data["months"][1]["value"] == pytest.approx(0.029)
+        assert client.put(url, json={"month": "2026-02"}).status_code == 200
+        assert "2026-02;estimated" in self.inflation_csv(settings)
+        assert client.put(url, json={"month": "2027-02", "value": 1}).status_code == 422

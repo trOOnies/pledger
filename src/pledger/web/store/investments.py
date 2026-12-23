@@ -25,6 +25,7 @@ from pledger.web.store.constants import (
     BEFORE_COLUMN,
     CAPITAL_GAIN,
     CAPITAL_LOSS,
+    CAPITAL_REPAYMENT,
     GENERATED,
     ID_COLUMN,
     INITIAL_PRICE,
@@ -36,8 +37,9 @@ from pledger.web.store.constants import (
     PRICE_ID,
     PRICED,
     QUANTITY_COLUMN,
-    QUANTITY_OPTIONAL,
     QUANTITY_REQUIRED,
+    REPAID_COLUMN,
+    REPAID_TOLERANCE,
 )
 
 if TYPE_CHECKING:
@@ -145,7 +147,7 @@ def _investment_details(base: MovementBase, investment: str, quantity: str | flo
     """
     The investment and quantity of a movement of an investment base movement. The
     investment is required with an INVESTMENT side; the quantity (positive) for
-    QUANTITY_REQUIRED, and only allowed for them and QUANTITY_OPTIONAL.
+    QUANTITY_REQUIRED, and only allowed for them.
     """
     name = str(investment).strip()
     if any(c in name for c in ";\r\n"):
@@ -157,12 +159,33 @@ def _investment_details(base: MovementBase, investment: str, quantity: str | flo
         if base.name in QUANTITY_REQUIRED:
             raise ValueError(f"Movements of {base.name!r} must have a quantity")
         return name, None
-    if base.name not in QUANTITY_REQUIRED | QUANTITY_OPTIONAL:
+    if base.name not in QUANTITY_REQUIRED:
         raise ValueError(f"Movements of {base.name!r} cannot have a quantity")
     value = _parse_amount(text, "quantity")
     if value == 0:
         raise ValueError("The quantity must be positive")
     return name, value
+
+
+def _repaid_percentage(base: MovementBase, repaid: str | float) -> float | None:
+    """The percentage of the original capital a CAPITAL_REPAYMENT movement repays, required; None for the others, which have none."""
+    text = str(repaid).strip().removesuffix("%").strip()
+    if base.name != CAPITAL_REPAYMENT:
+        if text:
+            raise ValueError(f"Movements of {base.name!r} don't repay a percentage of the original capital")
+        return None
+    if not text:
+        raise ValueError(f"Movements of {base.name!r} must have the percentage of the original capital they repay")
+    value = _parse_amount(text, "percentage repaid")
+    if not 0 < value <= 100:
+        raise ValueError(f"The percentage repaid must be over 0 and up to 100, not {text}")
+    return value
+
+
+def capital_left(holding: dict) -> float:
+    """The percentage of the original capital of an investment left to be repaid."""
+    left = round(100 - holding.get(REPAID_COLUMN, 0.0), 6)
+    return left if left > REPAID_TOLERANCE else 0.0
 
 
 def is_capital(base: MovementBase) -> bool:
@@ -178,7 +201,8 @@ def _apply_investments(snapshot: Snapshot, accounts: dict[str, Account], rows: D
     """
     Add the movements of the investments CSV to the investment they name, in the investment account on either side: the amount and quantity to a
     debit, taken out of a credit. Investments not in the investments YAML are added
-    with no type.
+    with no type. A capital repayment also adds to the percentage
+    `repaid` of the original capital of its investment, 100 at most.
 
     Then, the gains and losses naming an investment, but stock splits, are added to
     its results (see InvestmentAccount.results): its capital gains and losses, and
@@ -194,19 +218,27 @@ def _apply_investments(snapshot: Snapshot, accounts: dict[str, Account], rows: D
         return rows[name] if name in rows.columns else [""] * len(rows)
 
     results = []
-    for date, base, debit, credit, amount, name, quantity in zip(
+    for date, base, debit, credit, amount, name, quantity, repaid in zip(
         rows["move_date"], rows["base_movement"], rows["acc_debit"], rows["acc_credit"], rows["amount"],
-        column(INVESTMENT_COLUMN), column(QUANTITY_COLUMN),
+        column(INVESTMENT_COLUMN), column(QUANTITY_COLUMN), column(REPAID_COLUMN),
     ):
         try:
             _check_free_sides(bases[base], accounts[debit], accounts[credit])
             name, units = _investment_details(bases[base], name, quantity)
+            percentage = _repaid_percentage(bases[base], repaid)
             value = float(amount.replace(",", "").replace(" ", "") or 0)
             sides = [accounts[n] for n in (debit, credit) if isinstance(accounts[n], InvestmentAccount)]
             for acc_name, sign in ((debit, 1), (credit, -1)):
                 acc = accounts[acc_name]
                 if isinstance(acc, InvestmentAccount) and name:
                     acc.add_investment(Investment(name, None), sign * value, sign * (units or 0.0))
+                    if percentage:
+                        holding = acc.investments[name]
+                        holding[REPAID_COLUMN] = holding.get(REPAID_COLUMN, 0.0) + percentage
+                        if holding[REPAID_COLUMN] > 100 + REPAID_TOLERANCE:
+                            raise ValueError(
+                                f"The repayments of {name} of {acc_name} add up to {holding[REPAID_COLUMN]:,.6g}% of its original capital"
+                            )
         except ValueError as e:
             raise ValueError(f"{e} ({date}, {base})") from None
         b = bases[base]

@@ -23,7 +23,7 @@
   <label>{{ s }}
     <span class="money-input">
       <span class="prefix">{{ currency }}</span>
-      <input name="service:{{ s }}" inputmode="decimal" value="{{ values.get(s, '') }}" placeholder="0.00" autocomplete="off" data-money>
+      <input name="service:{{ s }}" inputmode="decimal" value="{{ values.get(s, '') }}" placeholder="0.00" autocomplete="off" data-money data-estimated>
     </span>
   </label>
   {% endfor %}

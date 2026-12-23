@@ -4,12 +4,13 @@ from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import CREDIT_CARDS_YAML, HTMX
+from helpers import CREDIT_CARDS_YAML, HTMX, with_conversion_bases
 
 from pledger.web.app import create_app
 from pledger.web.store import (
     CART_COLUMN,
     INSTALLMENTS_COLUMN,
+    LINKED_COLUMN,
     LedgerStore,
     StaleRowError,
     stored_ids,
@@ -84,7 +85,7 @@ class TestSaveCart:
 
     @pytest.mark.parametrize(("account", "bags", "error"), [
         ("Ca", [bag("Food", ("Milk", "10"), installments="3")], "Only a movement crediting a credit card"),
-        ("Bk", [bag("Food", ("Milk", "10"))], "base currency"),
+        ("Bk", [bag("Food", ("Milk", "10"))], "Conversions must be of"),  # a cart in USD needs the conversions
         ("Fi", [bag("Food", ("Milk", "10"))], "can't be paid from Fi"),
         ("Ca", [bag("Salary", ("Milk", "10"))], "is a loss of the Ledger tab"),
         ("Ca", [bag("Card fee", ("Fee", "10"))], "can't be paid from Ca"),
@@ -185,3 +186,98 @@ class TestPages:
 
     def test_the_tab_is_in_the_menu(self, client):
         assert 'href="/cart"' in client.get("/ledger").text
+
+
+@pytest.fixture
+def foreign(settings, revalued, tmp_path):
+    """A store with the conversions and Vd, a card in USD (1 USD is 1,000)."""
+    with_conversion_bases(settings)
+    settings.credit_cards_path.write_text(
+        CREDIT_CARDS_YAML + "Vd:\n  description: Visa in USD\n  currency: USD\n  initial_amount: 100\n  initial_date: 2026-01-01\n",
+        encoding="utf-8",
+    )
+    return LedgerStore(replace(settings, conversions_path=tmp_path / "conversion.csv"))
+
+
+def legs(store):
+    """The conversions: (base movement, debit, base amount, credit, other amount, linked)."""
+    return [
+        (r["base_movement"], r["acc_debit"], r["amount_base_currency"], r["acc_credit"], r["amount_other_currency"], r[LINKED_COLUMN])
+        for r in store.load().conversions.to_dict("records")
+    ]
+
+
+class TestOtherCurrency:
+    def test_each_product_goes_through_fi_with_its_conversion(self, foreign):
+        foreign.save_cart("", "2026-01-10", "Amazon", "Vd", [bag("Food", ("Book", "12.5"), ("Pen", "0.1234"))])
+        rows = cart_rows(foreign, "1")
+        book, pen = stored_ids(rows, "L")
+        assert list(zip(rows.acc_debit, rows.amount, rows.acc_credit)) == [("Eq", "12,500.00", "Fi"), ("Eq", "123.40", "Fi")]
+        assert legs(foreign) == [
+            ("Foreign currency - Sold", "Fi", "12,500.00", "Vd", "12.5000", book),
+            ("Foreign currency - Sold", "Fi", "123.40", "Vd", "0.1234", pen),
+        ]
+        snapshot = foreign.load()
+        assert snapshot.other_balances["Vd"] == pytest.approx(112.6234)
+        assert snapshot.ledger().balances()["Fi"] == pytest.approx(0, abs=1e-6)
+
+    def test_the_view_is_in_its_currency(self, foreign):
+        foreign.save_cart("", "2026-01-10", "Amazon", "Vd", [bag("Food", ("Book", "12.5"), ("Pen", "0.1234"))])
+        data = view(foreign)
+        cart = data["cart"]
+        assert cart["currency"] == "USD" and cart["total"] == pytest.approx(12.6234) and cart["base_total"] == pytest.approx(12623.4)
+        assert [p["base_amount"] for p in cart["bags"][0]["products"]] == [12500, 123.4]
+        assert not data["warnings"]
+        assert data["foreign_accounts"] == {"Bk": "USD", "Vd": "USD"} and "Vd" not in data["credit_cards"]
+
+    def test_editing_replaces_its_conversions(self, foreign):
+        foreign.save_cart("", "2026-01-10", "Amazon", "Vd", [bag("Food", ("Book", "12.5"), ("Pen", "1"))])
+        book, pen = stored_ids(cart_rows(foreign, "1"), "L")
+        foreign.save_cart("1", "2026-01-10", "Amazon", "Vd", [bag("Food", ("Book", "10", book), ("Ink", "2"))])
+        rows = cart_rows(foreign, "1")
+        ids = stored_ids(rows, "L")
+        assert ids[0] == book and pen not in ids
+        assert [(leg[2], leg[4], leg[5]) for leg in legs(foreign)] == [("10,000.00", "10.0000", book), ("2,000.00", "2.0000", ids[1])]
+        assert foreign.load().ledger().balances()["Fi"] == pytest.approx(0, abs=1e-6)
+
+    def test_paid_again_in_the_base_currency_it_has_none(self, foreign):
+        foreign.save_cart("", "2026-01-10", "Amazon", "Vd", [bag("Food", ("Book", "12.5"))])
+        (book,) = stored_ids(cart_rows(foreign, "1"), "L")
+        foreign.save_cart("1", "2026-01-10", "Amazon", "Ca", [bag("Food", ("Book", "12,500", book))])
+        assert legs(foreign) == [] and list(cart_rows(foreign, "1").acc_credit) == ["Ca"]
+        assert view(foreign)["cart"]["currency"] is None
+
+    def test_delete_removes_its_conversions(self, foreign):
+        foreign.save_cart("", "2026-01-10", "Amazon", "Vd", [bag("Food", ("Book", "12.5"))])
+        foreign.save_cart("", "2026-01-10", "Amazon", "Vd", [bag("Food", ("Pen", "1"))])
+        foreign.delete_cart("1")
+        assert [leg[4] for leg in legs(foreign)] == ["1.0000"]
+        assert foreign.load().ledger().balances()["Fi"] == pytest.approx(0, abs=1e-6)
+
+    def test_no_installments(self, foreign):
+        with pytest.raises(ValueError, match="can't be in installments"):
+            foreign.save_cart("", "2026-01-10", "Amazon", "Vd", [bag("Food", ("TV", "100"), installments="3")])
+        assert legs(foreign) == []
+
+    def test_a_base_movement_with_the_account_fixed_cant(self, foreign, settings):
+        path = settings.base_movements_path
+        path.write_text(path.read_text().replace("          credit: Cc\n", "          credit: Vd\n"), encoding="utf-8")
+        assert "Card fee" not in view(foreign)["account_bases"]["Vd"]
+        with pytest.raises(ValueError, match="can't be paid from Vd"):
+            foreign.save_cart("", "2026-01-10", "Bank", "Vd", [bag("Card fee", ("Fee", "1"))])
+
+    def test_its_conversions_are_edited_and_deleted_with_it(self, foreign):
+        foreign.save_cart("", "2026-01-10", "Amazon", "Vd", [bag("Food", ("Book", "12.5"))])
+        with pytest.raises(ValueError, match="Cart tab"):
+            foreign.delete_conversion(0)
+        with pytest.raises(ValueError, match="Cart tab"):
+            foreign.edit_conversion(0, None, "2026-01-10", "Foreign currency - Sold", "Fi", "Vd", "13000", "13")
+        assert len(legs(foreign)) == 1
+
+    def test_the_form_is_in_its_currency(self, foreign):
+        foreign.save_cart("", "2026-01-10", "Amazon", "Vd", [bag("Food", ("Pen", "0.1234"))])
+        client = TestClient(create_app(foreign.settings))
+        page = client.get("/cart?cart=1").text
+        assert "Amount (USD)" in page and "In ARS" in page and "USD 0.12" in page and "$123.40" in page
+        form = client.get("/cart/1/edit", headers=HTMX).text
+        assert 'value="0.1234"' in form and '<span class="prefix" data-cart-prefix>USD</span>' in form and 'data-money="4"' in form

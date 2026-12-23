@@ -52,6 +52,8 @@ ACCOUNT_GROUPS = {
     "debt": ("🤝", "Debts & loans"),
     "credit_cards": ("💳", "Credit cards"),
 }
+# The emoji and label of the equity accounts, shown after the groups above
+EQUITY_GROUP = ("⚖️", "Equity")
 
 
 # The source of the movements of the debt accounts of the services and of the companies (see movement_rows)

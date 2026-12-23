@@ -1,0 +1,32 @@
+{# The monthly inflation form: a new month, or with `editing` one of the base currency CSV. #}
+<form id="inflation-form" class="stack" hx-post="/currencies/inflation" hx-swap="outerHTML" aria-labelledby="inflation-form-title">
+  {% if editing %}
+  <div class="form-head">
+    <h2 id="inflation-form-title">Edit inflation of {{ month }}</h2>
+    <button type="button" class="secondary" hx-get="/currencies/inflation-form" hx-target="#inflation-form" hx-swap="outerHTML"
+      title="Back to the next month to fill in">Cancel</button>
+  </div>
+  {% else %}
+  <h2 id="inflation-form-title">New month of inflation</h2>
+  {% endif %}
+  {% if error %}<p class="msg error" role="alert">{{ error }}</p>{% endif %}
+  {% if success %}<p class="msg success" role="status">{{ success }}</p>{% endif %}
+  {% if autofill %}
+  <button type="button" class="secondary" data-autofill='{{ autofill.fields | tojson }}'
+    title="Fill in the inflation of {{ autofill.month }}; the month is left as it is">Fill in the one of {{ autofill.month }}</button>
+  {% endif %}
+  <label>Month
+    <input type="month" name="month" value="{{ month }}" placeholder="YYYY-MM" required
+      hx-get="/currencies/inflation-form" hx-trigger="change" hx-target="#inflation-form" hx-swap="outerHTML">
+  </label>
+  <label>Inflation <small class="muted">of {{ base }} in the month</small>
+    <span class="money-input">
+      <span class="prefix">%</span>
+      <input name="value" inputmode="decimal" value="{{ value }}" placeholder="{{ autofill.fields.value if autofill else '0.00' }}" autocomplete="off" data-number
+        aria-describedby="inflation-form-help">
+    </span>
+  </label>
+  <p id="inflation-form-help" class="muted small">Leave it empty if it isn't known yet: it is <strong>estimated</strong>, the same as
+    the last known one{% if autofill %} ({{ autofill.fields.value }}%){% endif %}. Saved in <code>{{ path }}</code>.</p>
+  <button type="submit">{% if editing %}Save {{ month }}{% else %}Add month{% endif %}</button>
+</form>

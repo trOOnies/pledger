@@ -1,11 +1,10 @@
 {% extends "base.html" %}
 {% from "_line.html" import column_chart, multi_line_chart, stacked_chart with context %}
-{% from "_estimated.html" import estimated_alert %}
 {% block title %}Currencies · pledger{% endblock %}
 {% macro change_cell(value) %}<td class="num {{ 'muted' if value is none }}" data-sort="{{ value if value is not none else '' }}">{{ value | signed_percent }}</td>{% endmacro %}
 {% block content %}
 <div class="view">
-  {# Refreshed (with the weekly values and the charts) when the values or the conversions change #}
+  {# Refreshed (with the weekly values and the charts) when the values, the inflation or the conversions change #}
   <div id="currency-overview" hx-get="/currencies" hx-trigger="currencies-changed from:body, conversions-changed from:body" hx-swap="outerHTML" hx-disinherit="*" hx-select="#currency-overview">
   <div class="cards">
     <div class="card" title="The inflation of {{ base.name }} in the last month ended">
@@ -116,7 +115,14 @@
   </div>
   {% endif %}
 
-  <div class="charts-grid">
+  <div class="layout">
+    <aside class="panel">{{ inflation_form | safe }}</aside>
+    <section id="inflation-months" hx-get="/currencies" hx-trigger="currencies-changed from:body" hx-swap="outerHTML" hx-disinherit="*" hx-select="#inflation-months">
+      {% include "_inflation_months.html" %}
+    </section>
+  </div>
+
+  <div id="inflation-charts" class="charts-grid" hx-get="/currencies" hx-trigger="currencies-changed from:body" hx-swap="outerHTML" hx-disinherit="*" hx-select="#inflation-charts">
     <section class="panel">
       <h2>Customer price index <small>at the end of each day, from the monthly inflation</small></h2>
       {% if cpi_chart %}
@@ -130,13 +136,12 @@
       <p class="muted small">100 before {{ inflation_months[0].month }}. Each month's inflation grows it evenly over its
         days. Dashed, the months that haven't ended yet or are estimated, with their projected inflation.</p>
       {% else %}
-      <p class="muted">No months in <code>base_currency.csv</code> yet.</p>
+      <p class="muted">No months yet: add the first one with the form above.</p>
       {% endif %}
     </section>
 
     <section class="panel">
-      <h2>Monthly inflation <small>from base_currency.csv</small></h2>
-      {{ estimated_alert(overdue_inflation, "month", "base_currency.csv") }}
+      <h2>Monthly inflation <small>of {{ base.name }}</small></h2>
       {% if inflation_chart %}
       {% if last_month %}
       <p class="equity-headline">
@@ -154,26 +159,8 @@
       {% endfor %}
       {{ column_chart(inflation_chart, ns.points, "Monthly inflation of " ~ base.name ~ " from " ~ inflation_months[0].month ~ " to " ~ inflation_months[-1].month, series=1, money=False) }}
       <p class="muted small">Faded, the months that haven't ended yet and the estimated ones, which take the last known inflation: their inflation is projected.</p>
-      <details class="chart-table">
-        <summary>Show table</summary>
-        <div class="table-wrap">
-          <table data-sortable="inflation-monthly">
-            <thead><tr><th>Month</th><th class="num">Inflation</th><th class="num" title="At the end of the month">CPI</th><th class="num" title="The inflation of the 12 months up to this one">Last 12 months</th></tr></thead>
-            <tbody>
-            {% for m in inflation_months | reverse %}
-            <tr>
-              <td class="nowrap">{{ m.month }}{% if m.estimated %} <span class="muted small">(estimated)</span>{% elif m.projected %} <span class="muted small">(projected)</span>{% endif %}</td>
-              <td class="num" data-sort="{{ m.value }}">{{ "%.2f%%" | format(100 * m.value) }}</td>
-              <td class="num" data-sort="{{ m.cpi }}">{{ m.cpi | number }}</td>
-              <td class="num {{ 'muted' if m.last_12 is none }}" data-sort="{{ m.last_12 if m.last_12 is not none else '' }}">{{ ("%.2f%%" | format(100 * m.last_12)) if m.last_12 is not none else "-" }}</td>
-            </tr>
-            {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </details>
       {% else %}
-      <p class="muted">No months in <code>base_currency.csv</code> yet.</p>
+      <p class="muted">No months yet: add the first one with the form above.</p>
       {% endif %}
     </section>
   </div>

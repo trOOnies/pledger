@@ -39,9 +39,14 @@ from pledger.web.store.constants import (
     MAX_INSTALLMENTS,
     OTHER_AMOUNT,
     QUANTITY_COLUMN,
+    REPAID_COLUMN,
     STATEMENT_COLUMN,
 )
-from pledger.web.store.investments import _check_invest, _investment_details
+from pledger.web.store.investments import (
+    _check_invest,
+    _investment_details,
+    _repaid_percentage,
+)
 
 if TYPE_CHECKING:
     from pledger.web.store.snapshot import Snapshot
@@ -176,6 +181,7 @@ def _movement_row(
     card_payment: bool,
     correction: bool = False,
     difference: bool = False,
+    repaid: str | float = "",
 ) -> tuple[str, dict]:
     """
     Validate a movement (see LedgerStore.add) and give the Snapshot field of the CSV
@@ -196,6 +202,7 @@ def _movement_row(
     has_details = str(investment).strip() or str(quantity).strip()
     if has_details and (not invest or base_movement in INTEREST):
         raise ValueError("Only movements of the investments have an investment and a quantity")
+    percentage = _repaid_percentage(snapshot.base_movements[base_movement], repaid)
     for name in (acc_debit, acc_credit):
         if name not in snapshot.accounts:
             raise ValueError(f"Unknown account: {name!r}")
@@ -241,6 +248,8 @@ def _movement_row(
         field = "investments"
         name, units = _investment_details(base, investment, quantity)
         new_row |= {INVESTMENT_COLUMN: name, QUANTITY_COLUMN: _quantity_text(units) if units else ""}
+        if percentage:
+            new_row[REPAID_COLUMN] = _quantity_text(percentage)
     return field, new_row
 
 

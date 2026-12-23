@@ -11,6 +11,7 @@ import yaml
 from pledger.enums import AccountType, CreditorKind, DebtRole, MovementType
 from pledger.models import (
     AFTER,
+    BALANCE_ACCOUNTS,
     BUILT_IN,
     BUILT_IN_DEBTS,
     CLOSING_DATES,
@@ -35,6 +36,7 @@ from pledger.web.store.yaml_edit import (
     _account_fields,
     _insert_yaml_entry,
     _replace_yaml_entry,
+    _set_yaml_list,
 )
 
 
@@ -84,6 +86,8 @@ class AccountStore(MovementStore):
         initial_date: str = "",
         checks: Sequence[str] = (),
         interest_frequency: str = "",
+        limit_accounts: bool | None = None,
+        balance_accounts: Sequence[str] = (),
     ) -> None:
         """
         Validate the new fields of an asset or liability account, like add_account, and
@@ -91,8 +95,11 @@ class AccountStore(MovementStore):
         credit card account; its name, type and currency stay, and so do the other keys of
         the entry.
         Investment and debt accounts have no initial amount (theirs is that of their
-        investments or creditors), and credit card accounts are always liquid. Rolls back
-        if the files no longer load.
+        investments or creditors), and credit card accounts are always liquid.
+        With `limit_accounts`, an investment account only moves money with its
+        `balance_accounts`, among the regular ones (see InvestmentAccount.interacts_with),
+        set in the investments YAML; with False, with any of them; with None, that stays.
+        Rolls back if the files no longer load, e.g. if it has movements with an account left out.
         """
         snapshot = self.load()
         account = snapshot.accounts.get(name)
@@ -109,6 +116,8 @@ class AccountStore(MovementStore):
                 f"The debt account {name!r} is the {account.currency.name} one of the currencies YAML: edit it there"
             )
         fixed_amount = isinstance(account, InvestmentAccount)
+        if limit_accounts is not None and not fixed_amount:
+            raise ValueError(f"Only an investment account can have {BALANCE_ACCOUNTS}, not {name!r}")
         fields = _account_fields(
             snapshot, description, 0 if fixed_amount else initial_amount, account.currency.name, is_liquid,
             initial_date, checks, interest_frequency,
@@ -126,12 +135,25 @@ class AccountStore(MovementStore):
             entry = {k: v for k, v in entry.items() if k not in {"initial_date", "checks", INTEREST_FREQUENCY}}
             return {**entry, **fields}
 
-        before = path.read_bytes().decode("utf-8")
-        _atomic_write(path, _replace_yaml_entry(before, (*section, name), update))
+        before = {path: path.read_bytes().decode("utf-8")}
+        after = {path: _replace_yaml_entry(before[path], (*section, name), update)}
+        if limit_accounts is not None:
+            current = account.balance_accounts
+            chosen = None
+            if limit_accounts:  # the ones it had keep their order
+                kept = [n for n in current or () if n in balance_accounts]
+                chosen = tuple(dict.fromkeys([*kept, *balance_accounts]))
+            if chosen != current:
+                path = self.settings.investments_path
+                before[path] = path.read_bytes().decode("utf-8")
+                after[path] = _set_yaml_list(before[path], name, BALANCE_ACCOUNTS, chosen)
         try:
+            for path, text in after.items():
+                _atomic_write(path, text)
             self.load()
-        except LedgerDataError as e:
-            _atomic_write(path, before)
+        except (LedgerDataError, OSError) as e:
+            for path, text in before.items():
+                _atomic_write(path, text)
             raise ValueError(f"Could not edit {name!r}: {e}") from None
 
     def set_closing_date(self, card: str, month: str, date: str = "") -> None:

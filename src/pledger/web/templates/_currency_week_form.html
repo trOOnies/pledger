@@ -21,7 +21,7 @@
   </label>
   {% for c in currencies %}
   <label>{{ c }} <small class="muted">in {{ base }}</small>
-    <input name="currency:{{ c }}" inputmode="decimal" value="{{ values.get(c, '') }}" placeholder="0.00" autocomplete="off" data-money="6">
+    <input name="currency:{{ c }}" inputmode="decimal" value="{{ values.get(c, '') }}" placeholder="0.00" autocomplete="off" data-money="6" data-estimated>
   </label>
   {% endfor %}
   <p class="muted small">Saved in <code>{{ path }}</code>, one row a week: it replaces the row of this date, or the estimated

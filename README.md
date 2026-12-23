@@ -133,7 +133,7 @@ A FastAPI + HTMX UI, one tab per area:
 | 👥 **People** | Who we owe and who owes us among the people, in the debt and loan accounts of each currency, each in its currency and in all in the base one, with alerts and the movements of the month, each with what we owe whoever it names after it. The debt and loan movements of the people are added and edited here, in any currency, debt is moved between their debt and loan accounts (a *Debt/loan exchange*) or to another currency (*Change debt/loan currency*), and new people added to `creditors.yaml`. (The `Debt` menu has People, Services and Credit Cards.) |
 | 🧾 **Services** | The services, in their own debt accounts `SeD` and `SeL`, with their base movements and monthly values, what was owed to them this month and in all, and what we owe them now, with the table of monthly values and the movements of `SeD` and `SeL`. The monthly values and the payments (*New service payment*) are added here, and the payments deleted. |
 | 💳 **Credit Cards** | What we owe on each card (also in its currency, for a card in another one), what was charged and paid (card payments only) in the month, a chart of the monthly charges, the net owed over equity, and the movements of the month (charges included), each with what we owe on its card after it, and the installments of the statement of the month, made or still due, with a check of what was assigned to the statements against what was paid for them. The card payments are added and edited here, and so are the statement closing dates of each card for each month. |
-| 🛒 **Cart** | Many movements at once: a purchase at a store on a date, paid from an account, with its products in bags of a base movement (and installments, with a credit card). The carts are listed, edited and deleted here. See [Cart](#cart). |
+| 🛒 **Cart** | Many movements at once: a purchase at a store on a date, paid from an account (in any currency), with its products in bags of a base movement (and installments, with a credit card). The carts are listed, edited and deleted here. See [Cart](#cart). |
 | ✈️ **Trip** | The planned expenses of a trip, in any currency, against what was spent on it in the ledger. See [Trip](#trip). |
 | 🧾 **Split** | Splits the tab of a get-together among you and up to 7 more, says who pays whom, settles what is paid now and creates the movements of your part, debts and loans included. See [Split](#split). |
 | 🔍 **Audit** | Fill in the balances you checked by hand, without seeing pledger's, then compare them with the actual ones and, if you want, add a correction for each difference. |
@@ -207,7 +207,7 @@ as UTF-8 (e.g. from Notepad), and pledger names it.
 **A value you don't know yet is `estimated`.** That reserved word goes in a cell of
 `base_currency.csv`, `currencies.csv` or `services.csv` when there is definitely a value there,
 but not its exact one yet. pledger estimates it, and replacing the word with the real value is
-all it takes to correct it:
+all it takes to correct it, in the Currencies and Services tabs or in the file:
 
 | File | The estimate |
 | --- | --- |
@@ -351,7 +351,8 @@ revalue nothing until the first date of `currencies.csv` after it. Without a `pr
 the ledger starts on the date of its first movement.
 
 The Accounts tab groups their balances by currency or by liquidity. Its ✎ edits an asset or
-liability account in its YAML, the built-in ones too (all but its name, type and currency).
+liability account in its YAML, the built-in ones too (all but its name, type and currency), and
+the accounts an investment account moves money with (see [Investments](#investments)).
 
 ### Audit
 
@@ -421,8 +422,17 @@ move_date;base_movement;acc_debit;amount;acc_credit;comment;id;installments;cart
 2026-11-10;Basic - Fixed assets;Eq;90,000.00;Vi;Coto: Microwave;L-1337;3;1/2
 ```
 
-- A cart is paid from an asset or liability account in the base currency: not a built-in, investment
-  or debt one. The base movement of each bag must take that account on its credit side.
+- A cart is paid from an asset or liability account: not a built-in, investment or debt one. The base
+  movement of each bag must take that account on its credit side.
+- A cart paid from an account in **another currency** (say, a card in USD) has its amounts in that
+  currency, with up to 4 decimals, like a loss of the Ledger tab (see *Gains and losses in another currency* in
+  [Currencies and inflation](#currencies-and-inflation)):
+  each product is a movement in the base currency, at the value of the currency on the date of the cart
+  (the last one up to then), crediting `Fi`, with its own `Foreign currency - Sold` conversion out of the
+  account, linked to it in `conversions.csv`. The tab shows the amounts in that currency and in the base
+  one. Its bags can't be in installments, and a base movement with the account fixed on its credit side
+  can't be used. Saving the cart again replaces its conversions; deleting it deletes them, and they
+  aren't edited or deleted from the Currencies tab.
 - Saving a cart adds or replaces all of its movements together, or none of them, and leaves the rest of
   the file as it was. Editing it keeps the line and ID of each product kept, appends the new ones and
   deletes those removed; deleting it deletes all of its movements.
@@ -599,6 +609,14 @@ day before the first month, and each month's inflation compounds evenly over its
 the month's last day, the CPI has grown by the whole month's inflation. On day `d` of `n`, it
 is the previous month's CPI times `(1 + inflation) ** (d / n)`.
 
+The Currencies tab lists it as **Inflation by month**, newest first, and sets it with its form (✎ on a
+row edits it; the API has `GET` and `PUT /api/currencies/inflation`), so there is no need to edit the
+file: at most to fill in many months at first. A month left empty is `estimated`, the same as the last
+known one, until its real inflation is set. The form starts on the first month still estimated, and a
+new month is the one after the last (or before the first), as none can be missing. `base_currency.csv`
+is where pledger keeps it, so don't delete it: as with the other data files, each change can be undone,
+and is in the automatic backups.
+
 The Currencies tab also shows the share of equity in the accounts in other currencies, valued
 in the base currency.
 
@@ -715,7 +733,12 @@ accounts a movement of the investment account can have on its other side, in any
 Without the key, it can be any of them; with an empty list, none. The built-in accounts (`Fi`,
 `Eq` and the debt and loan accounts) and the other investment accounts are never left out, so they aren't listed, while
 credit cards are regular accounts. A movement in another currency that goes through `Fi` must
-still pick one of them: it is the account of the money that counts.
+still pick one of them: it is the account of the money that counts. They are set in the *Moves
+money with* field of the account in the Accounts tab (✎) or here by hand; an account it already
+has movements with can't be left out. The form of the Investments tab only lists them once an
+investment (or its account) is picked, also for its dividends and broker fees, whose movements
+have no investment account on their sides: those aren't checked. It leaves out the built-in
+accounts too, but the one a movement being edited already has (e.g. `Fi`).
 
 **How movements change the investments.** The movements of the investment base movements,
 but the interest on money, are kept in `movements/investment.csv`, with the columns of
@@ -732,7 +755,7 @@ quantity on a debit, and loses them on a credit. The file is created when adding
 
 - The investment is required when a side is `INVESTMENT`.
 - The quantity is required for `Investment - Bought`, `Investment - Sold`, `Stock split (More)`
-  and `Stock split (Less)`. `Capital repayments` may have one, and no other base movement can.
+  and `Stock split (Less)`, and no other base movement can have one.
 - A movement of an investment account names one of its investments: one in `investment.yaml`
   or only in the ledger. Add a new one first, with its type (and optionally its initial quantity
   and price), in the *New investment* form of the Investments tab (or `POST /api/investments`).
@@ -768,6 +791,32 @@ shared date (or `POST /api/investments/prices`, one at a time), one per investme
 Those left blank are ignored, and in that section those that wouldn't change the amount held by a
 cent are left out, with no row in `prices.csv` nor movement. Either all the others are added or, if
 any is invalid, none. `prices.csv` is created with the first one.
+
+**Capital repayments.** A `Capital repayments` movement pays back a part of the capital of an
+investment (e.g. a bond): it lowers its amount, and so its price, but never its quantity. It must
+have the **percentage of the original capital** it repays, typed in whatever its amount and price,
+in the optional `repaid` column of `investment.csv`, added with the first one. pledger tracks the
+percentage left: 100 minus what the repayments add up to, which can't go over it.
+
+- What was repaid before the first movement of an investment here is the optional `repaid` key of
+  its entry in `investment.yaml` (from 0 to under 100), also set in the *Capital already repaid*
+  section of the Investments tab, which lists the bonds held. It changes no amount.
+
+  ```yaml
+  MR43O:
+    type: private_bond
+    repaid: 37.5
+  ```
+
+- A repayment of **all the capital left** closes the investment. The form says so before adding it,
+  and with it goes an `Investment - Sold` of its whole quantity for 0.00, which first revalues what
+  was left of its amount at a price of 0.00, as a capital gain or loss. The sale has the id of the
+  repayment in the optional `linked` column of `investment.csv`: deleting either one deletes both,
+  and only their comments can be edited. The investment can't have later movements that change its
+  quantity or capital.
+
+In the form, the **All** button of a sale fills in the quantity held, and that of a repayment the
+percentage left (in `POST /api/investments/movements`, `repaid`).
 
 A free side (neither fixed nor `INVESTMENT`) of an investment base movement can't be an
 investment account, in the form or in `investment.csv`. What pays for an investment bought, gets
@@ -807,7 +856,9 @@ It also charts the total invested and the total result at each month end, and wa
 the movements naming an investment of no investment account. For every account of `interest.csv`,
 it warns about each week already ended without a row of that account, from the week of its first one
 on, or about each calendar month for a `monthly` one; a row of `0.00` is enough for a week (or month)
-with no interest.
+with no interest. Each week or month it names links to the investment movement form, filled in with
+its `Interest on Money (G)` debiting the account, in its currency, dated the Monday of the week or the
+last day of the month, so only the amount is left to enter.
 
 **Broker fees and other currencies.** The form of the Investments tab (or `POST
 /api/investments/movements`, with `currency` and `fees`) adds what takes several rows:

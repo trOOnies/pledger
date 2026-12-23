@@ -9,7 +9,7 @@ from dataclasses import replace
 from pandas import DataFrame, concat
 
 from pledger.enums import InvestmentType
-from pledger.models import INVESTMENTS, InvestmentAccount
+from pledger.models import INVESTMENTS, REPAID, InvestmentAccount
 from pledger.web.store.base_store import StoreBase
 from pledger.web.store.common import (
     LedgerDataError,
@@ -21,12 +21,21 @@ from pledger.web.store.common import (
     _parse_date,
     _quantity_text,
     _with_row,
+    stored_ids,
 )
-from pledger.web.store.constants import INITIAL_PRICE, INVESTMENT_COLUMN, PRICE_COLUMNS
-from pledger.web.store.investments import _check_known_investment
+from pledger.web.store.constants import (
+    CAPITAL_REPAYMENT,
+    INITIAL_PRICE,
+    INVESTMENT_COLUMN,
+    INVESTMENT_ID,
+    LINKED_COLUMN,
+    PRICE_COLUMNS,
+    REPAID_COLUMN,
+)
+from pledger.web.store.investments import _check_known_investment, capital_left
 from pledger.web.store.movements import _movement_row
 from pledger.web.store.snapshot import Snapshot
-from pledger.web.store.yaml_edit import _insert_yaml_entry
+from pledger.web.store.yaml_edit import _insert_yaml_entry, _set_yaml_key
 
 
 class InvestmentStore(StoreBase):
@@ -173,22 +182,26 @@ class InvestmentStore(StoreBase):
         comment: str = "",
         investment: str = "",
         quantity: str | float = "",
+        repaid: str | float = "",
     ) -> None:
         """
         Replace a row of the investments CSV, or of the interest CSV with `source`
         "interest", by position with a movement of the Investments tab, checked like
-        add. It stays in its CSV, and keeps its id and any other column.
+        add. It stays in its CSV, and keeps its id and any other column. A capital repayment
+        can't become one of all the capital left, which takes a sale too, and only the comment
+        of one that is, or of its sale, changes (see LinkedStore.add_investment_movement).
         """
         snapshot = self.load()
         current = self.current_row(snapshot, source, index, fingerprint)
+        closing = source == "investments" and self._is_closing(snapshot, index)
         if (
-            source == "investments" and self._linked_group(snapshot, source, index)
+            source == "investments" and not closing and self._linked_group(snapshot, source, index)
             and _parse_amount(amount, "amount") != _amount_of(current["amount"])
         ):
             raise ValueError("This amount was added with its conversion: delete the movement and add it again")
         field, new_row = _movement_row(
             snapshot, move_date, base_movement, acc_debit, acc_credit, amount, comment,
-            True, investment, quantity, False, False,
+            True, investment, quantity, False, False, repaid=repaid,
         )
         if field != source:
             where = {"interest": "interest on money", "investments": "investments"}
@@ -196,14 +209,84 @@ class InvestmentStore(StoreBase):
                 f"A movement of the {where[source]} can't become one of the {where[field]}: "
                 "delete it and add it again instead"
             )
+        if closing and any(str(current.get(c, "")).strip() != v for c, v in new_row.items() if c not in ("comment", "amount")):
+            closing = "changed"
+        if closing == "changed" or (closing and _amount_of(current["amount"]) != _amount_of(new_row["amount"])):
+            raise ValueError(
+                "This repayment of all the capital left and the sale that closes the investment were added together: "
+                "only their comments can be edited. Delete them (either one deletes both) and add the repayment again"
+            )
         frame = getattr(snapshot, field)
+        if field == "investments" and (REPAID_COLUMN in frame.columns or REPAID_COLUMN in new_row):
+            new_row = {REPAID_COLUMN: "", **new_row}
+            if REPAID_COLUMN not in frame.columns:
+                frame = frame.assign(**{REPAID_COLUMN: ""})
         _fit_row(new_row, frame.columns, field)  # every value has a column
         changed = replace(snapshot, **{field: _with_row(frame, index, new_row)})
         changed.ledger().check_accounts()
-        changed.investment_accounts()  # e.g. not selling more than is held
-        if field == "investments":
-            _check_known_investment(snapshot, acc_debit, acc_credit, new_row[INVESTMENT_COLUMN])
-        self._replace_line(snapshot, field, index, new_row)
+        accounts = changed.investment_accounts()  # e.g. not selling more than is held
+        if field != "investments":
+            self._replace_line(snapshot, field, index, new_row)
+            return
+        _check_known_investment(snapshot, acc_debit, acc_credit, new_row[INVESTMENT_COLUMN])
+        if base_movement == CAPITAL_REPAYMENT:
+            held = next(a.investments[new_row[INVESTMENT_COLUMN]] for a in accounts if a.name == acc_credit)
+            if held["total_quantity"] and not capital_left(held):
+                raise ValueError(
+                    f"That repays all the capital left of {new_row[INVESTMENT_COLUMN]}: delete the movement and add it "
+                    "again, so that pledger closes the investment too"
+                )
+        path = self.settings.investment_movements_path
+        with self._all_or_nothing(path):  # a column added for an edit refused isn't left behind
+            if REPAID_COLUMN in new_row:
+                self._add_column(path, len(frame), REPAID_COLUMN)
+            self._replace_line(snapshot, field, index, new_row)
+
+    def _is_closing(self, snapshot: Snapshot, index: int) -> bool:
+        """Whether a row of the investments CSV is a repayment of all the capital left, or the sale linked to it."""
+        rows = snapshot.investments
+        if LINKED_COLUMN not in rows.columns:
+            return False
+        ids = stored_ids(rows, INVESTMENT_ID)
+        pairs = [{own, *str(text).split()} for own, text in zip(ids, rows[LINKED_COLUMN]) if str(text).split()]
+        return any(ids[index] in pair for pair in pairs)
+
+    def set_repaid(self, repaid: list[tuple[str, str, str | float]]) -> int:
+        """
+        Set the percentage of the original capital of these investments (account, investment,
+        percentage; 0 if blank) already repaid before their first movement, in the investments
+        YAML (see InvestmentAccount.investments_from_dict): all of them or none. Returns how many changed.
+        """
+        snapshot = self.load()
+        path = self.settings.investments_path
+        if path is None:
+            raise ValueError("No investments YAML is set")
+        changes = {}
+        for account, name, text in repaid:
+            holding = getattr(snapshot.accounts.get(account), "investments", {}).get(name)
+            if holding is None:
+                raise ValueError(f"{name!r} is not an investment of {account} in {path.name}: add it as a new investment first")
+            text = str(text).strip().removesuffix("%").strip()
+            value = _parse_amount(text, f"percentage repaid of {name}") if text else 0.0
+            if value >= 100:
+                raise ValueError(f"The percentage of {name} already repaid must be under 100, not {text}")
+            if abs(value - holding.get(REPAID, 0.0)) > 1e-9:
+                changes[account, name] = value
+        if not changes:
+            return 0
+        with self._all_or_nothing(path):
+            text = path.read_bytes().decode("utf-8")
+            for (account, name), value in changes.items():
+                text = _set_yaml_key(text, (account, INVESTMENTS, name), REPAID, value or None, "type")
+            _atomic_write(path, text)
+            try:
+                accounts = {a.name: a.investments for a in self.load().investment_accounts()}
+            except LedgerDataError as e:
+                raise ValueError(f"Could not set the percentage repaid: {e}") from None
+            for account, name in changes:
+                if accounts[account][name]["total_quantity"] and not capital_left(accounts[account][name]):
+                    raise ValueError(f"That leaves no capital of {name} to be repaid, but it is still held: add its last repayment instead")
+        return len(changes)
 
     def delete_investment(self, index: int, fingerprint: str | None = None) -> None:
         """Delete a row of the investments CSV by position, like delete."""

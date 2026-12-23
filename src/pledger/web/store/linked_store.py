@@ -21,12 +21,14 @@ from pledger.web.store.common import (
     _fit_row,
     _parse_amount,
     _parse_date,
+    _quantity_text,
     _value_on,
     next_id,
     stored_ids,
 )
 from pledger.web.store.constants import (
     BROKER_FEES,
+    CAPITAL_REPAYMENT,
     CONVERSION_BOUGHT,
     CONVERSION_COLUMNS,
     CONVERSION_ID,
@@ -37,15 +39,20 @@ from pledger.web.store.constants import (
     FEE_BASES,
     INTEREST,
     INVESTMENT_COLUMN,
+    INVESTMENT_ID,
+    INVESTMENT_SOLD,
     LEDGER_ID,
     LINKED_COLUMN,
     LOAN_COLLECTED,
     LOAN_GIVEN,
     OTHER_AMOUNT,
+    QUANTITY_REQUIRED,
+    REPAID_COLUMN,
+    REPAID_TOLERANCE,
     STATEMENT_COLUMN,
 )
 from pledger.web.store.conversions import _conversion_row, linked_ids
-from pledger.web.store.investments import _check_known_investment
+from pledger.web.store.investments import _check_known_investment, capital_left
 from pledger.web.store.movement_store import MovementStore, foreign_card
 from pledger.web.store.movements import (
     _debt_comment,
@@ -207,7 +214,8 @@ class LinkedStore(MovementStore):
         quantity: str | float = "",
         currency: str = "",
         fees: str | float = "",
-    ) -> None:
+        repaid: str | float = "",
+    ) -> bool:
         """
         Add a movement of the Investments tab (see add), with its `amount` and `fees` in
         `currency` (the base one by default), at its value on that date.
@@ -218,6 +226,11 @@ class LinkedStore(MovementStore):
         INTERMEDIARY account, and a conversion links it to that account for what is left
         after the fees (more with them, if the money goes out). The rows of the interest on
         money stay in their account: their conversion to the base one is just arithmetic.
+
+        A CAPITAL_REPAYMENT is of the `repaid` percentage of the original capital, what is
+        left of it at most. One of all that is left closes the investment: its whole
+        quantity is sold for 0 right after it, in a movement linked to it (they are deleted
+        together), which revalues it at a price of 0 first (see _capital_rows). Returns whether it did.
         """
         snapshot = self.load()
         name = currency.strip() or snapshot.base_currency.name
@@ -244,15 +257,15 @@ class LinkedStore(MovementStore):
             if debit in snapshot.accounts and credit in snapshot.accounts:
                 check_interact(snapshot.accounts[debit], snapshot.accounts[credit], move_date)
             debit, credit = (INTERMEDIARY, credit) if side == "debit" else (debit, INTERMEDIARY)
-        if not routed and not fee:
+        if not routed and not fee and base_movement != CAPITAL_REPAYMENT:
             self.add(
                 move_date, base_movement, debit, credit, f"{base_value:.2f}", comment,
-                invest=True, investment=investment, quantity=quantity,
+                invest=True, investment=investment, quantity=quantity, repaid=repaid,
             )
-            return
+            return False
         rows = [_movement_row(
             snapshot, move_date, base_movement, debit, credit, base_value, comment,
-            True, investment, quantity, False, False,
+            True, investment, quantity, False, False, repaid=repaid,
         )]
         if fee:
             fees_base = snapshot.invest_base_movements().get(BROKER_FEES)
@@ -273,7 +286,49 @@ class LinkedStore(MovementStore):
             conversion = _fi_leg(snapshot, move_date, money, inflow, round(net_base, 2), net, comment)
         if rows[0][0] == "investments":
             _check_known_investment(snapshot, acc_debit, acc_credit, rows[0][1][INVESTMENT_COLUMN])
-        self._add_linked(snapshot, rows, conversion)
+        if base_movement != CAPITAL_REPAYMENT:
+            self._add_linked(snapshot, rows, conversion)
+            return False
+        path = self._movement_file("investments")[0]
+        with self._all_or_nothing(path, self.settings.conversions_path):
+            if _existing(path) and path.read_bytes().strip():
+                self._freeze_file(path, INVESTMENT_ID)  # the sale is linked by the id the repayment will get
+                snapshot = self.load()
+            sale = self._closing_sale(snapshot, rows[0][1])
+            self._add_linked(snapshot, [*rows, *([("investments", sale)] if sale else [])], conversion)
+        return sale is not None
+
+    @staticmethod
+    def _closing_sale(snapshot: Snapshot, repayment: dict) -> dict | None:
+        """
+        The row selling for 0 the whole quantity of the investment of a new CAPITAL_REPAYMENT
+        row, linked to it, if it repays all the capital left; else None. It can't repay more.
+        """
+        date, account, name = repayment["move_date"], repayment["acc_credit"], repayment[INVESTMENT_COLUMN]
+        held = next((a.investments for a in snapshot.investment_accounts() if a.name == account), {}).get(name)
+        if held is None or not held["total_quantity"]:
+            raise ValueError(f"No {name} is held in {account}: there is no capital left to be repaid")
+        left, percentage = capital_left(held), _parse_amount(repayment[REPAID_COLUMN], "percentage repaid")
+        if percentage > left + REPAID_TOLERANCE:
+            raise ValueError(f"Only {left:,.6g}% of the original capital of {name} is left to be repaid, not {percentage:,.6g}%")
+        if percentage < left - REPAID_TOLERANCE:
+            return None
+        rows = snapshot.investments
+        later = rows[
+            (rows["move_date"] > date) & (rows[INVESTMENT_COLUMN].str.strip() == name)
+            & ((rows["acc_debit"] == account) | (rows["acc_credit"] == account))
+            & rows["base_movement"].isin(QUANTITY_REQUIRED | {CAPITAL_REPAYMENT})
+        ]
+        if len(later):
+            raise ValueError(
+                f"{name} has movements after {date} (on {later['move_date'].min()}): "
+                "a repayment of all the capital left must be its last one"
+            )
+        sale = _movement_row(
+            snapshot, date, INVESTMENT_SOLD, repayment["acc_debit"], account, 0.0,
+            "All its capital was repaid", True, name, _quantity_text(held["total_quantity"]), False, False,
+        )[1]
+        return sale | {LINKED_COLUMN: next_id(rows, INVESTMENT_ID)}
 
     def _add_linked(
         self, snapshot: Snapshot, rows: list[tuple[str, dict]], conversion: dict | None, linked: int | None = None,
@@ -300,7 +355,7 @@ class LinkedStore(MovementStore):
         for field, found in new_rows.items():
             path, what, prefix = self._movement_file(field)
             frame = getattr(snapshot, field)
-            extra = [c for row in found for c in row if c not in frame.columns and c in (OTHER_AMOUNT, LINKED_COLUMN, STATEMENT_COLUMN)]
+            extra = [c for row in found for c in row if c not in frame.columns and c in (OTHER_AMOUNT, LINKED_COLUMN, REPAID_COLUMN, STATEMENT_COLUMN)]
             for column in dict.fromkeys(extra):
                 self._add_column(path, len(frame), column)
             fitted = [_fit_row(row, [*frame.columns, *extra], what) for row in found]

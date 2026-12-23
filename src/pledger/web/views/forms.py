@@ -11,15 +11,16 @@ from pledger.models import (
     is_foreign,
 )
 from pledger.web.store import Snapshot
-from pledger.web.views.common import ACCOUNT_GROUPS, account_group
+from pledger.web.views.common import ACCOUNT_GROUPS, EQUITY_GROUP, account_group
 
 
 def by_group(snapshot: Snapshot, names: list[str]) -> dict[str, list[str]]:
     """
     These accounts grouped by currency first (the base one, then the others in the order of
     the currencies), then by their type, labelled (see ACCOUNT_GROUPS: the asset groups
-    before the liability ones), each sorted alphabetically, and the equity ones last. A group
-    in another currency says so, e.g. "Foreign currency assets (USD)" or "Credit cards (USD)".
+    before the liability ones), each sorted alphabetically, and the equity ones last. Each
+    label starts with the emoji of its group, as in the Accounts and Audit tabs, and a group in
+    another currency says so, e.g. "💱 Foreign currency assets (USD)" or "💳 Credit cards (USD)".
     """
     order = {g: i for i, g in enumerate(ACCOUNT_GROUPS)}
     currencies = {c: i for i, c in enumerate(snapshot.currencies)}
@@ -28,8 +29,8 @@ def by_group(snapshot: Snapshot, names: list[str]) -> dict[str, list[str]]:
         account = snapshot.accounts[name]
         group = account_group(account)
         if group is None:
-            return (len(currencies) + 1, 0), "Equity"
-        label = ACCOUNT_GROUPS[group][1]
+            return (len(currencies) + 1, 0), " ".join(EQUITY_GROUP)
+        label = " ".join(ACCOUNT_GROUPS[group])
         if is_foreign(account):
             label = f"{label} ({account.currency.name})"
         return (currencies.get(account.currency.name, len(currencies)), order[group]), label

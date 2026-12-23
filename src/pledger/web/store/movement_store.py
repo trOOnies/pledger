@@ -50,6 +50,7 @@ class MovementStore(StoreBase):
         correction: bool = False,
         installments: str | int = "",
         statement: str = "",
+        repaid: str | float = "",
     ) -> None:
         """
         Validate a new movement and append it to its CSV. With `invest` (from the
@@ -70,7 +71,7 @@ class MovementStore(StoreBase):
             raise ValueError("A card in another currency needs what was paid in its currency (see add_card_payment)")
         field, new_row = _movement_row(
             snapshot, move_date, base_movement, acc_debit, acc_credit, amount, comment,
-            invest, investment, quantity, debt, card_payment, correction,
+            invest, investment, quantity, debt, card_payment, correction, repaid=repaid,
         )
         if field == "investments":
             _check_known_investment(snapshot, acc_debit, acc_credit, new_row[INVESTMENT_COLUMN])

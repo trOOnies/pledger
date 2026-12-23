@@ -518,12 +518,14 @@
     // Number inputs (data-money, data-number) take a number as typed, like the server (NUMBER_TEXT
     // of store/common.py): its thousands grouped by commas or not at all, a dot for decimals. Not
     // 12,50, which would be read as 1,250: the browser asks for it again before sending the form.
+    // Those with data-estimated also take the word estimated, for a value not known yet.
     const NUMBER_PATTERN = String.raw`[+\-]?(\d{1,3}(,\d{3})+|\d+)(\.\d*)?|[+\-]?\.\d+`;
     const NUMBER_HINT = "A number like 1,234.50: commas only between thousands, a dot for decimals";
     function initNumberInputs(root) {
       root.querySelectorAll("input[data-money]:not([pattern]), input[data-number]:not([pattern])").forEach((input) => {
-        input.pattern = NUMBER_PATTERN;
-        input.title ||= NUMBER_HINT;
+        const estimated = "estimated" in input.dataset;
+        input.pattern = estimated ? `${NUMBER_PATTERN}|estimated` : NUMBER_PATTERN;
+        input.title ||= estimated ? `${NUMBER_HINT}, or estimated` : NUMBER_HINT;
       });
     }
     initNumberInputs(document);
@@ -798,23 +800,89 @@
     });
 
     // Next to data-blocked-accounts (account to those it can't be with, see Snapshot.blocked_accounts),
-    // the account of one side leaves out those of the other side, dropping a picked one that
-    // no longer fits, rather than the one just picked.
-    document.addEventListener("change", (e) => {
-      const form = e.target.form;
-      const holder = form?.querySelector("[data-blocked-accounts]");
-      if (!holder || !e.target.matches("select[name=acc_debit], select[name=acc_credit], select[data-narrows]")) return;
-      const blocked = JSON.parse(holder.dataset.blockedAccounts);
+    // the account of one side leaves out those of the other side, and the investment account picked
+    // (data-narrows) those of both, e.g. for its dividends. When one is picked (`changed`), a picked
+    // account that no longer fits is dropped, rather than the one just picked; before that, it stays.
+    function leaveOutAccounts(form, changed) {
+      const blocked = JSON.parse(form.querySelector("[data-blocked-accounts]").dataset.blockedAccounts);
+      const narrowing = form.querySelector("select[data-narrows]")?.value;
+      const kept = changed?.name === "investment" ? narrowing : changed?.value;
       const [debit, credit] = ["acc_debit", "acc_credit"].map((n) => form.elements.namedItem(n));
-      const isSelect = (side) => side?.tagName === "SELECT";
-      const sides = [[debit, credit], [credit, debit]].sort(([a], [b]) => (a.value === e.target.value) - (b.value === e.target.value));
+      const sides = [[debit, credit], [credit, debit]].sort(([a], [b]) => (a?.value === kept) - (b?.value === kept));
       for (const [side, other] of sides) {
-        if (!isSelect(side)) continue;
-        const left = blocked[other?.value] ?? [];
-        for (const option of side.options) option.hidden = option.disabled = left.includes(option.value);
+        if (side?.tagName !== "SELECT") continue;
+        const left = [...(blocked[other?.value] ?? []), ...(blocked[narrowing] ?? [])];
+        for (const option of side.options) {
+          option.hidden = option.disabled = left.includes(option.value) && (Boolean(changed) || !option.selected);
+        }
+        for (const group of side.querySelectorAll("optgroup")) group.hidden = [...group.children].every((o) => o.hidden);
         if (side.selectedOptions[0]?.disabled) side.value = "";
       }
+    }
+    document.addEventListener("change", (e) => {
+      if (!e.target.form?.querySelector("[data-blocked-accounts]")) return;
+      if (e.target.matches("select[name=acc_debit], select[name=acc_credit], select[name=investment], select[data-narrows]")) {
+        leaveOutAccounts(e.target.form, e.target);
+      }
     });
+    const leaveOutAllAccounts = () => document.querySelectorAll("[data-blocked-accounts]").forEach((el) => {
+      const form = el.closest("form");
+      if (form) leaveOutAccounts(form);
+    });
+    document.addEventListener("DOMContentLoaded", leaveOutAllAccounts);
+    document.addEventListener("htmx:afterSettle", leaveOutAllAccounts);
+
+    // The "All" buttons of the investment movement form (data-all="quantity" or "repaid"): they fill in
+    // the quantity held of the investment picked, or the percentage left to be repaid of its original
+    // capital, both of data-holdings (see views.holdings_left), next to the movements so they are
+    // always up to date, plus what the movement edited takes (data-own-holding). Its hint tells it,
+    // and a repayment of all that is left tells what else it adds.
+    const plain = (value) => value.toLocaleString("en-US", { maximumFractionDigits: 6 });
+    function leftOf(form) {
+      const option = form.elements.namedItem("investment")?.selectedOptions?.[0];
+      const holdings = document.querySelector("[data-holdings]");
+      if (!option?.value || !holdings) return null;
+      const account = option.parentElement.label;
+      const held = JSON.parse(holdings.dataset.holdings)[account]?.[option.value] ?? { quantity: 0, left: 100 };
+      const own = JSON.parse(form.dataset.ownHolding ?? "null");
+      const mine = own?.account === account && own.investment === option.value ? own : { quantity: 0, left: 0 };
+      const add = (key) => Math.max(0, Number((held[key] + mine[key]).toFixed(6)));
+      return { name: option.value, quantity: add("quantity"), repaid: add("left") };
+    }
+    function showLeft(form) {
+      const left = leftOf(form);
+      form.querySelectorAll("[data-all]").forEach((button) => {
+        button.disabled = !left || !left.quantity || !left[button.dataset.all];
+      });
+      form.querySelectorAll("[data-all-hint]").forEach((hint) => {
+        hint.hidden = !left;
+        if (!left) return;
+        if (!left.quantity) hint.textContent = `No ${left.name} is held`;
+        else if (hint.dataset.allHint === "quantity") hint.textContent = `${plain(left.quantity)} held`;
+        else hint.textContent = `${plain(left.repaid)}% of its original capital is left to be repaid`;
+      });
+      const note = form.querySelector("[data-repays-all]");
+      if (!note) return;
+      const typed = Number(form.elements.repaid.value.replace(/[,%\s]/g, ""));
+      // Not when editing, which can't add the other movements
+      note.hidden = !left?.quantity || !left.repaid || Boolean(form.dataset.ownHolding) || Math.abs(typed - left.repaid) > 1e-5;
+      if (note.hidden) return;
+      note.querySelector("[data-repays-name]").textContent = left.name;
+      note.querySelector("[data-repays-quantity]").textContent = plain(left.quantity);
+    }
+    const showAllLeft = () => {
+      const form = document.getElementById("invest-form");
+      if (form) showLeft(form);
+    };
+    document.addEventListener("click", (e) => {
+      const button = e.target.closest?.("button[data-all]");
+      if (!button) return;
+      const field = button.form.elements.namedItem(button.dataset.all);
+      field.value = plain(leftOf(button.form)[button.dataset.all]);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.focus();
+    });
+    for (const type of ["input", "change", "htmx:afterSettle", "DOMContentLoaded"]) document.addEventListener(type, showAllLeft);
 
     // Autofill buttons (data-autofill): fill in the fields of their form with these
     // values by name, in the browser only; nothing is saved until the form is sent.
@@ -836,15 +904,20 @@
     });
 
     // Edit and copy buttons (data-scroll-to="<form id>"): once their form is filled in, it is
-    // brought into view, its first field focused, so the keyboard follows too.
+    // brought into view, its first field focused, so the keyboard follows too; with
+    // data-focus-field="<name>", that field instead, its text selected (e.g. an amount to enter).
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     document.addEventListener("htmx:afterRequest", (e) => {
-      const id = e.detail.elt.dataset?.scrollTo;
+      const { scrollTo: id, focusField } = e.detail.elt.dataset ?? {};
       if (!id || !e.detail.successful) return;
       const form = document.getElementById(id);
       if (!form) return;
       form.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
-      form.querySelector("input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)")?.focus({ preventScroll: true });
+      const named = focusField && form.elements.namedItem(focusField);
+      const field = named instanceof HTMLElement && !named.disabled ? named
+        : form.querySelector("input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)");
+      field?.focus({ preventScroll: true });
+      if (field === named) field.select?.();
     });
 
     // Keyboard shortcuts (listed in the shortcuts dialog, on ?): never while typing in a field (or
