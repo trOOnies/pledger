@@ -38,7 +38,7 @@ pledger-web = "pledger.web.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"pledger.web" = ["templates/*.html", "templates/help/*.html", "templates/help/tabs/*.html", "static/*"]
+"pledger.web" = ["templates/*.html", "templates/help/*.html", "templates/help/tabs/*.html", "static/*", "starter/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -51,3 +51,6 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
+exclude_also = [
+    "if __name__ == .__main__.:",
+]

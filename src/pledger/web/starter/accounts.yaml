@@ -1,0 +1,28 @@
+# The accounts: where money is (assets), what is owed (liabilities), and equity. These are
+# examples: add your own, and edit these, in the Accounts tab. The built-in ones are needed.
+built_in:
+  asset:
+    Fi:
+      description: Intermediary
+      initial_amount: 0
+      checks: [net_zero]
+    SeL:
+      description: Services loans
+    Wo:
+      description: Work loans
+  liability:
+    SeD:
+      description: Services debts
+  equity:
+    Eq:
+      description: Equity
+asset:
+  Ca:
+    description: Cash
+    is_liquid: true
+    initial_amount: 0
+  Bk:
+    description: Bank account
+    is_liquid: true
+    initial_amount: 0
+liability:

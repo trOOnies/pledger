@@ -142,7 +142,8 @@ class TestStartBeyondLoopback:
         monkeypatch.setattr(__main__.Settings, "from_env", lambda: settings)
         monkeypatch.delenv("PLEDGER_ALLOWED_HOSTS", raising=False)
         started = []
-        monkeypatch.setattr(__main__.uvicorn, "run", lambda *a, **k: started.append(k["host"]))
+        monkeypatch.setattr(__main__, "port_owner", lambda host, port: None)  # whatever runs on this computer
+        monkeypatch.setattr(__main__, "serve", lambda host, port: started.append(host))
         monkeypatch.setattr("sys.argv", ["pledger-web", "--host", "0.0.0.0"])
         with pytest.raises(SystemExit, match="PLEDGER_ALLOWED_HOSTS"):
             __main__.main()

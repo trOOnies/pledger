@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,6 +39,19 @@ def allowed_hosts(text: str) -> tuple[str, ...] | None:
     if "*" in hosts:
         return None
     return hosts or LOCAL_HOSTS
+
+
+# The starter data files (see Settings.create_starter_files), with the base currency as {currency}
+STARTER = Path(__file__).parent.parent / "starter"
+STARTER_FILES = ("accounts.yaml", "result_types.yaml", "currencies.yaml")  # in the order of Settings.required_files
+
+
+def currency_code(text: str) -> str:
+    """A currency code as typed, e.g. ' ars' -> 'ARS': its 3 letters (ISO 4217)."""
+    code = text.strip().upper()
+    if not re.fullmatch(r"[A-Z]{3}", code):
+        raise ValueError(f"A currency code is 3 letters, like ARS, USD or EUR, not {text.strip()!r}")
+    return code
 
 
 @dataclass(frozen=True)
@@ -136,6 +150,35 @@ class Settings:
             self.audits_path: _header(AUDIT_COLUMNS),
         }
         return {path: text for path, text in files.items() if path is not None}
+
+    def required_files(self) -> list[Path]:
+        """The data files that can't be left empty, but the ledger: pledger doesn't start without them."""
+        return [self.accounts_path, self.base_movements_path, self.currencies_path]
+
+    def needs_starter(self) -> bool:
+        """
+        Whether pledger has no data yet, none of its required files nor the ledger, so the
+        starter data can be created (see create_starter_files) without overwriting any.
+        """
+        return not any(path.exists() for path in [*self.required_files(), self.ledger_path])
+
+    def create_starter_files(self, base_currency: str) -> list[Path]:
+        """
+        Create the required files from the starter data, with this base currency: a few example
+        accounts, result types and base movements, and every built-in one, to start right away.
+        Then the rest, as create_missing_files does. Only when needs_starter: it never overwrites
+        a file. Returns the files created.
+        """
+        if not self.needs_starter():
+            raise ValueError("The starter data is only for a new data folder, without any data file yet")
+        base_currency = currency_code(base_currency)
+        created = []
+        for path, name in zip(self.required_files(), STARTER_FILES):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            text = (STARTER / name).read_text(encoding="utf-8")
+            path.write_text(text.replace("{currency}", base_currency), encoding="utf-8")
+            created.append(path)
+        return [*created, *self.create_missing_files()]
 
     def create_missing_files(self) -> list[Path]:
         """Create the missing data files (see expected_files) and their folders. Returns those created."""

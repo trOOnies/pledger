@@ -1,0 +1,128 @@
+# The kinds of gains and losses (result types), each with its base movements: what a
+# movement is about. These are examples: add your own in the Results tab.
+result_types:
+  Basic:
+    after: FIRST
+    long_name: Basic expenses
+    description: What it costs to live day to day
+    base_movements:
+      loss:
+        Food: Groceries and eating at home
+        Rent: Rent of the home
+        Transport: Buses, trains, taxis and fuel
+        Health: Doctors and medicines
+  Leisure:
+    after: Basic
+    long_name: Leisure
+    description: Going out, hobbies and holidays
+    base_movements:
+      loss:
+        Going out: Restaurants, bars and shows
+        Holidays: Trips and holidays
+  Work:
+    after: Leisure
+    long_name: Work
+    description: What work pays
+    employment: true
+    base_movements:
+      gain:
+        Salary: The salary of a month
+  Gifts:
+    after: Work
+    long_name: Gifts
+    description: Gifts received and given
+    base_movements:
+      gain:
+        Gift received: A gift of money
+      loss:
+        Gift given: A gift to someone else
+transfer:
+  Withdraw:
+    description: Cash taken out of the bank
+    debit: Ca
+    credit: Bk
+  Move:
+    description: Money moved from one account to another
+built_in:
+  result_types:
+    Initial:
+      after: Gifts
+      long_name: Initial amounts
+      description: Initial amount of the accounts
+      base_movements:
+        gain:
+          Initial (G): Initial amount of an asset
+        loss:
+          Initial (L): Initial amount of a liability
+    Invest:
+      after: Initial
+      long_name: Investments
+      description: Results of the investments
+      base_movements:
+        gain:
+          Capital gains:
+            description: Increase in the value of an investment
+            debit: INVESTMENT
+          Dividends & Interest: Paid by an investment
+          Interest on Money (G): Interest earned on an account
+        loss:
+          Capital losses:
+            description: Decrease in the value of an investment
+            credit: INVESTMENT
+          Broker fees: Fees and commissions
+          Interest on Money (L): Interest paid on an account
+    Exposition:
+      after: Invest
+      long_name: Exposition
+      description: Result of holding other currencies
+      base_movements:
+        gain:
+          Foreign currency (G):
+            description: A foreign currency went up
+            debit: FOREIGN CURRENCY
+        loss:
+          Foreign currency (L):
+            description: A foreign currency went down
+            credit: FOREIGN CURRENCY
+    Corr:
+      after: LAST
+      long_name: Corrections
+      description: Results because of corrections and differences
+      base_movements:
+        gain:
+          Correction (G): Money correction in favour of oneself
+          Difference (G): Money difference in favour of oneself
+        loss:
+          Correction (L): Money correction against oneself
+          Difference (L): Money difference against oneself
+  transfer:
+    Investment - Bought:
+      description: Buying an investment
+      debit: INVESTMENT
+    Investment - Sold:
+      description: Selling an investment
+      credit: INVESTMENT
+    Foreign currency - Bought:
+      description: Buying a foreign currency with the base one
+      debit: FOREIGN CURRENCY
+    Foreign currency - Sold:
+      description: Selling a foreign currency for the base one
+      credit: FOREIGN CURRENCY
+    Debt - Incurred:
+      description: Debt incurred by oneself
+      credit: DEBT ACCOUNT
+    Debt - Paid:
+      description: Debt paid by oneself
+      debit: DEBT ACCOUNT
+    Loan - Given:
+      description: Loan given to another person
+      debit: LOAN ACCOUNT
+    Loan - Collected:
+      description: Loan repaid by another person
+      credit: LOAN ACCOUNT
+    Credit card - Payment:
+      description: Payment of a credit card balance
+      debit: CREDIT CARD
+    Credit card - Surplus:
+      description: Surplus of a credit card balance (a negative payment)
+      credit: CREDIT CARD

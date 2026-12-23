@@ -134,6 +134,7 @@ from pledger.web.store.settings import (
     Settings,
     allowed_hosts,
     backups_kept,
+    currency_code,
 )
 from pledger.web.store.snapshot import (
     Snapshot,
@@ -243,6 +244,7 @@ __all__ = [
     "cart_of",
     "conversion_fingerprint",
     "conversion_pairs",
+    "currency_code",
     "deduction_columns",
     "deduction_id",
     "exchange_base_movement",

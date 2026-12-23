@@ -3,6 +3,7 @@
 import datetime as dt
 import re
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 import yaml
@@ -599,16 +600,21 @@ def test_startup_aborts_with_missing_files(tmp_path, monkeypatch, capsys):
     from pledger.web import __main__
 
     monkeypatch.chdir(tmp_path)
+    (tmp_path / "info").mkdir()
+    (tmp_path / "info" / "accounts.yaml").write_text("asset: {}\n")  # not a new data folder: no starter data
     monkeypatch.setattr("sys.argv", ["pledger-web"])
-    monkeypatch.setattr(__main__.uvicorn, "run", lambda *a, **k: pytest.fail("pledger started"))
+    monkeypatch.setattr(__main__, "port_owner", lambda host, port: None)  # whatever runs on this computer
+    monkeypatch.setattr(__main__, "serve", lambda host, port: pytest.fail("pledger started"))
     with pytest.raises(SystemExit) as e:
         __main__.main()
-    assert "info/accounts.yaml" in str(e.value) and "were created empty" in str(e.value)
+    assert str(Path("info/result_types.yaml")) in str(e.value) and "were created empty" in str(e.value)
+    assert str(Path("info/accounts.yaml")) not in str(e.value)
+    assert (tmp_path / "info" / "accounts.yaml").read_text() == "asset: {}\n"
     # They were all created, so it starts now
     started = []
-    monkeypatch.setattr(__main__.uvicorn, "run", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(__main__, "serve", lambda host, port: started.append((host, port)))
     __main__.main()
-    assert started
+    assert started == [("127.0.0.1", 8000)]
 
 
 class TestRunningTotals:

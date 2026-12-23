@@ -1,0 +1,8 @@
+# The base currency, the one used day to day, and the other ones, each with the accounts of
+# the debts with people (what we owe them) and of the loans to them (what they owe us).
+base_currency:
+  name: "{currency}"
+  description: The currency used day to day
+  debt_account: {name: De, description: Debts with people}
+  loan_account: {name: Lo, description: Loans to people}
+other_currencies: []
