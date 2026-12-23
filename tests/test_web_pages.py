@@ -329,7 +329,7 @@ class TestPages:
             "dashboard", "accounts", "currencies", "results", "work", "investments", "people", "services",
             "credit-cards", "cart", "trip", "split", "audit", "budget", "ledger", "data",
         ]
-        groups = re.findall(r'<li class="help-toc-group"><span>(\w+)</span>\s*<ol class="help-toc-sub">(.*?)</ol>', toc, re.S)
+        groups = re.findall(r'<li class="help-toc-group"><span>(\w+)</span>\s*<ol class="help-toc-sub">(.*?)</ol>', toc, re.DOTALL)
         assert [(name, re.findall(r'href="/help/tabs/([\w-]+)"', subs)) for name, subs in groups] == [
             ("Info", ["accounts", "currencies", "results"]),
             ("Revenue", ["work", "investments"]),
@@ -346,7 +346,7 @@ class TestPages:
             assert r.status_code == 200 and f"<title>{title} · The tabs · Help · pledger</title>" in html.unescape(r.text)
             assert f'<span class="help-num">4.{m}.</span>' in r.text and 'href="/help/tabs">4. The tabs</a>' in r.text
             assert r.text.count('aria-current="page"') == 2 and f'<a href="/help/tabs/{tab}" aria-current="page">' in r.text
-            assert f'class="help-open" href="' in r.text and f">Open the {title} tab →</a>" in html.unescape(r.text)
+            assert 'class="help-open" href="' in r.text and f">Open the {title} tab →</a>" in html.unescape(r.text)
         assert 'class="help-open" href="/debt"' in client.get("/help/tabs/people").text
         # Read in order: into the first tab from the overview, out of the last one into the next section
         assert 'href="/help/tabs/dashboard" rel="next">Dashboard →' in overview

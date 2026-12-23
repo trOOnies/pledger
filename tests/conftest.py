@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -115,6 +116,30 @@ move_date;base_movement;acc_debit;amount;acc_credit;comment
 2026-01-03;Food;Eq;50.25;Ca;
 2026-01-04;Gift;Ca;10;Eq;
 """
+
+
+@pytest.fixture(autouse=True)
+def lf_line_endings(monkeypatch):
+    """
+    The files the tests write have \\n line endings on every system, as on Linux. On Windows, text
+    written to a file gets \\r\\n instead, so the files would differ from the text the tests expect,
+    and a line appended to a file pledger wrote would end unlike the others. pledger itself keeps the
+    line endings it finds (see base_store._CsvFile), and writes its own files as they are.
+    """
+    if os.linesep == "\n":
+        return
+    write_text, open_file = Path.write_text, Path.open
+
+    def lf_write_text(self, data, encoding=None, errors=None, newline=None):
+        return write_text(self, data, encoding=encoding, errors=errors, newline="\n" if newline is None else newline)
+
+    def lf_open(self, mode="r", buffering=-1, encoding=None, errors=None, newline=None):
+        if newline is None and "b" not in mode and any(m in mode for m in "wax+"):
+            newline = "\n"
+        return open_file(self, mode, buffering, encoding, errors, newline)
+
+    monkeypatch.setattr(Path, "write_text", lf_write_text)
+    monkeypatch.setattr(Path, "open", lf_open)
 
 
 @pytest.fixture
