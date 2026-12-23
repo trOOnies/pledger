@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pledger.enums import DebtRole, LedgerSide, MovementType
-from pledger.models import DEBT_SIDE, LOAN_SIDE, PREVIOUS_MONTH
+from pledger.models import DEBT_SIDE, LOAN_SIDE, PREVIOUS_MONTH, REPAID
 
 BOM = "﻿"
 
@@ -239,11 +239,26 @@ INTEREST_COLUMNS = ["move_date", INTEREST_ACCOUNT, "amount", "comment"]
 
 
 # Investment base movements that change the quantity of the investment: it is
-# required to buy, sell and split, and optional for capital repayments.
+# required to buy, sell and split. No other one has it: a capital repayment changes
+# the amount (so the price), not the quantity.
 QUANTITY_REQUIRED = {"Investment - Bought", "Investment - Sold", "Stock split (More)", "Stock split (Less)"}
 
 
-QUANTITY_OPTIONAL = {"Capital repayments"}
+INVESTMENT_SOLD = "Investment - Sold"
+
+
+# The transfer of a part of the capital of an investment paid back, and the optional column of
+# the investments CSV, added with the first one, with the percentage of the original capital
+# it repays, as set in its form. They add up to 100 at most, with the one repaid before the
+# first movement of the investment, the key of the same name of the investments YAML.
+CAPITAL_REPAYMENT = "Capital repayments"
+
+
+REPAID_COLUMN = REPAID
+
+
+# What a percentage repaid can be off by, e.g. three repayments of 33.333333
+REPAID_TOLERANCE = 1e-5
 
 
 # Investment base movements whose amount over their quantity is a price of their

@@ -832,6 +832,58 @@
     document.addEventListener("DOMContentLoaded", leaveOutAllAccounts);
     document.addEventListener("htmx:afterSettle", leaveOutAllAccounts);
 
+    // The "All" buttons of the investment movement form (data-all="quantity" or "repaid"): they fill in
+    // the quantity held of the investment picked, or the percentage left to be repaid of its original
+    // capital, both of data-holdings (see views.holdings_left), next to the movements so they are
+    // always up to date, plus what the movement edited takes (data-own-holding). Its hint tells it,
+    // and a repayment of all that is left tells what else it adds.
+    const plain = (value) => value.toLocaleString("en-US", { maximumFractionDigits: 6 });
+    function leftOf(form) {
+      const option = form.elements.namedItem("investment")?.selectedOptions?.[0];
+      const holdings = document.querySelector("[data-holdings]");
+      if (!option?.value || !holdings) return null;
+      const account = option.parentElement.label;
+      const held = JSON.parse(holdings.dataset.holdings)[account]?.[option.value] ?? { quantity: 0, left: 100 };
+      const own = JSON.parse(form.dataset.ownHolding ?? "null");
+      const mine = own?.account === account && own.investment === option.value ? own : { quantity: 0, left: 0 };
+      const add = (key) => Math.max(0, Number((held[key] + mine[key]).toFixed(6)));
+      return { name: option.value, quantity: add("quantity"), repaid: add("left") };
+    }
+    function showLeft(form) {
+      const left = leftOf(form);
+      form.querySelectorAll("[data-all]").forEach((button) => {
+        button.disabled = !left || !left.quantity || !left[button.dataset.all];
+      });
+      form.querySelectorAll("[data-all-hint]").forEach((hint) => {
+        hint.hidden = !left;
+        if (!left) return;
+        if (!left.quantity) hint.textContent = `No ${left.name} is held`;
+        else if (hint.dataset.allHint === "quantity") hint.textContent = `${plain(left.quantity)} held`;
+        else hint.textContent = `${plain(left.repaid)}% of its original capital is left to be repaid`;
+      });
+      const note = form.querySelector("[data-repays-all]");
+      if (!note) return;
+      const typed = Number(form.elements.repaid.value.replace(/[,%\s]/g, ""));
+      // Not when editing, which can't add the other movements
+      note.hidden = !left?.quantity || !left.repaid || Boolean(form.dataset.ownHolding) || Math.abs(typed - left.repaid) > 1e-5;
+      if (note.hidden) return;
+      note.querySelector("[data-repays-name]").textContent = left.name;
+      note.querySelector("[data-repays-quantity]").textContent = plain(left.quantity);
+    }
+    const showAllLeft = () => {
+      const form = document.getElementById("invest-form");
+      if (form) showLeft(form);
+    };
+    document.addEventListener("click", (e) => {
+      const button = e.target.closest?.("button[data-all]");
+      if (!button) return;
+      const field = button.form.elements.namedItem(button.dataset.all);
+      field.value = plain(leftOf(button.form)[button.dataset.all]);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.focus();
+    });
+    for (const type of ["input", "change", "htmx:afterSettle", "DOMContentLoaded"]) document.addEventListener(type, showAllLeft);
+
     // Autofill buttons (data-autofill): fill in the fields of their form with these
     // values by name, in the browser only; nothing is saved until the form is sent.
     document.addEventListener("click", (e) => {

@@ -131,6 +131,44 @@ def _set_yaml_list(text: str, name: str, key: str, values: Sequence[str] | None)
     return newline.join(lines)
 
 
+def _set_yaml_key(text: str, path: tuple[str, ...], key: str, value: float | str | None, scalar_key: str) -> str:
+    """
+    Return `text` with the `key` of the entry at `path` (see _replace_yaml_entry) set to a
+    scalar `value`, or without it if None. An entry that is just a scalar becomes a mapping
+    with it at `scalar_key`. Only the lines of the key change, or that of such an entry.
+    """
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.split(newline)
+    head, indent, lo, hi, step = None, 0, 0, len(lines), 2
+    for part in path:
+        children = [i for i in range(lo, hi) if _is_content(lines[i])]
+        child_indent = _indent_of(lines[children[0]]) if children else 0
+        head = next((i for i in children if _indent_of(lines[i]) == child_indent and str(_key_of(lines[i])) == part), None)
+        if head is None:
+            raise ValueError(f"{part!r} not found; edit the file by hand")
+        step, indent, lo = child_indent - indent or 2, child_indent, head + 1
+        hi = next((i for i in range(lo, hi) if _is_content(lines[i]) and _indent_of(lines[i]) <= indent), hi)
+    body = [i for i in range(lo, hi) if _is_content(lines[i])]
+    name, entry = next(iter(yaml.safe_load("\n".join(line[indent:] for line in lines[head:hi])).items()))
+    if not body:  # on a single line: a scalar, or a mapping in the flow style
+        entry = dict(entry) if isinstance(entry, dict) else {scalar_key: entry}
+        entry.pop(key, None)
+        if value is not None:
+            entry[key] = value
+        new = _yaml_entry(name, entry, indent, step)
+        comment = re.search(r"\s+#.*$", lines[head])
+        lines[head:head + 1] = [new[0] + (comment[0] if comment else ""), *new[1:]]
+        return newline.join(lines)
+    own = _indent_of(lines[body[0]])
+    found = next((i for i in body if _indent_of(lines[i]) == own and _key_of(lines[i]) == key), None)
+    new = [] if value is None else _yaml_entry(key, value, own, step)
+    if found is not None:
+        lines[found:found + 1] = new
+    else:
+        lines[body[-1] + 1:body[-1] + 1] = new
+    return newline.join(lines)
+
+
 def _replace_yaml_entry(text: str, path: tuple[str, ...], update: Callable[[dict], dict]) -> str:
     """
     Return `text` with the mapping at `path`, a path of keys from the top level (e.g.
@@ -229,7 +267,7 @@ def _insert_yaml_entry(text: str, section: tuple[str, ...], name: str, fields: d
     return newline.join(lines)
 
 
-def _yaml_entry(name: str, fields: dict | list, indent: int, step: int) -> list[str]:
+def _yaml_entry(name: str, fields: dict | list | float | str, indent: int, step: int) -> list[str]:
     dumped = yaml.safe_dump(
         {name: fields}, sort_keys=False, allow_unicode=True,
         default_flow_style=False, indent=step, width=10**9,

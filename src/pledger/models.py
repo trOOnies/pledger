@@ -147,6 +147,10 @@ PREVIOUS_MONTH = "previous_month"
 # The keys of an investment account in the investments YAML
 INVESTMENTS, BALANCE_ACCOUNTS = "investments", "balance_accounts"
 
+# Its optional key with the percentage of the original capital of an investment already repaid
+# before its first movement (see InvestmentAccount.investments_from_dict)
+REPAID = "repaid"
+
 INFLATION_COLUMN = "monthly_inflation"  # of the base currency, in base_currency.csv
 CPI_BASE = 100.0  # the CPI at the end of the day before the first month of base_currency.csv
 # The reserved word of a cell of base_currency.csv, currencies.csv or the services CSV: there
@@ -886,7 +890,8 @@ class InvestmentAccount(Account):
     """
     Asset account that holds investments: a dict of investment name to its
     `investment` (Investment), `total_amount` ($) and `total_quantity` (float).
-    A `total_quantity` never drops below 0.0. Its `results` are the totals of
+    A `total_quantity` never drops below 0.0. One with capital repaid also has the
+    percentage of its original capital `repaid`. Its `results` are the totals of
     other movements about an investment, such as its dividends or broker fees:
     investment name to base movement name to total ($). Its `balance_accounts` are
     the only accounts it moves money with (see interacts_with); None for any.
@@ -929,7 +934,7 @@ class InvestmentAccount(Account):
             raise ValueError(
                 f"The quantity of {name!r} in the account '{self.name}' cannot be negative: {quantity}"
             )
-        return max(float(quantity), 0.0)
+        return float(quantity) if quantity > 1e-9 else 0.0  # sums of quantities leave tiny float residues
 
     def add_investment(self, investment: Investment, amount: float, quantity: float) -> None:
         """
@@ -1000,7 +1005,9 @@ class InvestmentAccount(Account):
         Investments of an account from its investments YAML dict. An investment is
         either a dict, with its type and initial `quantity`, or just its type (a str),
         with no initial quantity. Its initial amount is that quantity at its initial
-        price (of `prices`, investment name to price), required with a quantity.
+        price (of `prices`, investment name to price), required with a quantity. A dict can
+        also have the percentage of its original capital already `repaid` before its first
+        movement here, under 100, kept in its holding.
         """
         prices = prices or {}
         investments = {}
@@ -1011,7 +1018,7 @@ class InvestmentAccount(Account):
             if not isinstance(inv_d, dict) or not inv_d.get("type"):
                 raise ValueError(f"Investment {inv_name!r} of the account {acc_name!r} must have a type")
             what = f"Investment {inv_name!r} of the account {acc_name!r}"
-            unknown = sorted(set(inv_d) - {"type", "quantity"})
+            unknown = sorted(set(inv_d) - {"type", "quantity", REPAID})
             if "amount" in unknown:
                 raise ValueError(
                     f"{what} has an amount: its initial amount is its quantity at its initial price, "
@@ -1034,10 +1041,14 @@ class InvestmentAccount(Account):
                     f"{what} has an initial quantity but no initial price: add it to the prices CSV "
                     f"({PREVIOUS_MONTH!r} as its date)"
                 )
+            repaid = inv_d.get(REPAID, 0.0)
+            if isinstance(repaid, bool) or not isinstance(repaid, (int, float)) or not 0 <= repaid < 100:
+                raise ValueError(f"{what} {REPAID} must be a percentage from 0 to under 100: {repaid!r}")
             investments[inv_name] = {
                 "investment": Investment(name=inv_name, type=inv_type),
                 "total_amount": round(float(quantity) * prices.get(inv_name, 0.0), 2),
                 "total_quantity": float(quantity),
+                **({REPAID: float(repaid)} if repaid else {}),
             }
         return investments
 

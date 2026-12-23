@@ -2,7 +2,8 @@
 {% from "_edit.html" import form_head %}
 {# The investment movement form: a new one, or with `editing` one of the investments or interest CSV. #}
 <form id="invest-form" class="stack" hx-post="{{ editing.url if editing else '/investments/movements' }}" hx-swap="outerHTML"
-  {% if not editing and currencies | length > 1 %}data-account-currencies='{{ account_currencies | tojson }}'{% endif %}>
+  {% if not editing and currencies | length > 1 %}data-account-currencies='{{ account_currencies | tojson }}'{% endif %}
+  {% if own %}data-own-holding='{{ own | tojson }}'{% endif %}>
   {{ form_head("investment movement", editing, "/form/invest-movement", "invest-form") }}
   {% if error %}<p class="msg error">{{ error }}</p>{% endif %}
   {% if success %}<p class="msg success">{{ success }}</p>{% endif %}

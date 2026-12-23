@@ -32,6 +32,7 @@ class InvestMovementIn(MovementIn):
     quantity: float | None = None  # required to buy, sell and split
     currency: str = ""  # of the amount and the fees, the base one by default
     fees: float | None = None  # broker fees, added as their own movement
+    repaid: float | None = None  # percentage of the original capital, required for a capital repayment
 
 
 class CardPaymentIn(MovementIn):

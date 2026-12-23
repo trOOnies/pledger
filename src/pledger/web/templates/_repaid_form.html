@@ -1,0 +1,30 @@
+{# The capital of the bonds of the Investments tab repaid before their first movement, for the investments YAML: see views.repaid_rows. #}
+<form id="repaid-form" class="stack" hx-post="/investments/repaid" hx-swap="outerHTML">
+  {% if error %}<p class="msg error">{{ error }}</p>{% endif %}
+  {% if success %}<p class="msg success">{{ success }}</p>{% endif %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Investment</th><th>Account</th><th class="num">Quantity</th><th class="num" title="Before its first movement here">Repaid before (%)</th><th class="num" title="By its Capital repayments movements">Repaid since</th><th class="num" title="Of its original capital">Left</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr>
+        <td class="nowrap"><strong>{{ r.name }}</strong></td>
+        <td>{{ r.account }}</td>
+        <td class="num">{{ r.quantity | quantity }}</td>
+        <td class="num">
+          <input type="hidden" name="account" value="{{ r.account }}">
+          <input type="hidden" name="investment" value="{{ r.name }}">
+          <input class="repaid-before" name="repaid" inputmode="decimal" value="{{ r.before }}" placeholder="0" autocomplete="off" aria-label="Percentage of the capital of {{ r.name }} in {{ r.account }} already repaid">
+        </td>
+        <td class="num {{ 'muted' if not r.since }}">{{ r.since | quantity }}%</td>
+        <td class="num">{{ r.left | quantity }}%</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted small">How much of the <strong>original capital</strong> of each bond had been repaid before its first
+    movement here (e.g. when you bought it), whatever its price: 0% if blank. Kept in <code>{{ path }}</code>, it only
+    changes the percentage left, no amount. The repayments since then are movements of <code>Capital repayments</code>.</p>
+  <button type="submit">Save</button>
+</form>

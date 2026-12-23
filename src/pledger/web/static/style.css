@@ -540,6 +540,10 @@ section.panel > .msg, .panel > .msg.warn { margin-bottom: .75rem; }
 /* The movement type of a form: one button each, colored like their badges when picked */
 .field { display: grid; gap: .25rem; }
 .field-label { font-size: .8rem; color: var(--muted); }
+/* A field with a button that fills in all there is left of it */
+.with-all { display: flex; gap: .5rem; }
+.with-all button { flex: none; width: auto; padding-inline: .9rem; }
+.with-all button:disabled { cursor: default; color: var(--muted); }
 .segmented.types { display: flex; }
 .segmented.types label { display: block; flex: 1; text-align: center; padding: .4rem .5rem; font-size: .85rem; }
 .segmented.types label.gain:has(input:checked) { background: var(--gain); color: var(--accent-text); }
@@ -700,6 +704,8 @@ td.budget-bar .bar-track { display: block; }
 #prices-form .table-wrap { max-height: none; }
 #prices-form .prices-date { max-width: 12rem; }
 #prices-form .money-input { min-width: 9rem; }
+#repaid-form .table-wrap { max-height: none; }
+#repaid-form .repaid-before { width: 7rem; text-align: right; }
 
 /* The currency of the tables of people, services and companies of the Debt tab */
 .currency-heading { margin: 1rem 0 .5rem; color: var(--muted); }

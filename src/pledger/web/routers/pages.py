@@ -29,6 +29,7 @@ from pledger.web.templating import (
     render_new_investment_form,
     render_person_form,
     render_prices_form,
+    render_repaid_form,
     render_service_form,
     render_service_payment_form,
     templates,
@@ -50,11 +51,13 @@ from pledger.web.views import (
     build_work_loan,
     conversion_filter,
     expense_months,
+    holdings_left,
     invest_filter,
     ledger_csv,
     months_of,
     new_movement_buttons,
     price_rows,
+    repaid_rows,
     setup_context,
 )
 
@@ -136,6 +139,8 @@ def investments(request: Request, store: StoreDep, account: str = "", investment
         "new_investment_form": render_new_investment_form(request, snapshot, {}).body.decode(),
         "prices_form": render_prices_form(request, snapshot).body.decode(),
         "has_prices": bool(price_rows(snapshot)),
+        "repaid_form": render_repaid_form(request, snapshot).body.decode() if repaid_rows(snapshot) else None,
+        "holdings_left": holdings_left(snapshot),
     }
     return templates.TemplateResponse(request, "investments.html", context)
 

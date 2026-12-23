@@ -689,3 +689,165 @@ class TestBalanceAccounts:
         fixed = replace(base, acc_debit=snapshot.accounts["Br"], debit_special=None)
         names = [a.name for a in snapshot.side_accounts(fixed, LedgerSide.CREDIT)]
         assert "Ud" in names and "Fi" in names and "Ca" not in names
+
+
+REPAYMENT = "Capital repayments"
+
+
+class TestCapitalRepayments:
+    """10 units of the bond B of Br, bought for 1,000."""
+
+    @pytest.fixture
+    def settings(self, settings):
+        settings.investments_path.write_text("Br:\n  investments:\n    T: stock\n    B: private_bond  # Mine\n", encoding="utf-8")
+        LedgerStore(settings).add_investment_movement("2026-02-02", BOUGHT, "Br", "Ca", "1000", investment="B", quantity="10")
+        return settings
+
+    @pytest.fixture
+    def client(self, settings):
+        return TestClient(create_app(settings))
+
+    def repay(self, store, repaid, amount="100", date="2026-02-09", debit="Ca", **fields):
+        return store.add_investment_movement(date, REPAYMENT, debit, "Br", amount, investment="B", repaid=repaid, **fields)
+
+    def held(self, store):
+        return next(a for a in store.load().investment_accounts() if a.name == "Br").investments["B"]
+
+    def test_a_partial_one_lowers_the_amount_not_the_quantity(self, store):
+        assert self.repay(store, "25") is False
+        held = self.held(store)
+        assert (held["total_amount"], held["total_quantity"], held["repaid"]) == (900, 10, 25)
+        assert store.load().investments["repaid"].tolist() == ["", "25.00"]
+        assert not len(store.load().capital_rows)  # no result: the price is just lower
+        assert next(h for h in build_investments(store.load())["holdings"] if h["name"] == "B")["capital_left"] == 75
+
+    @pytest.mark.parametrize("repaid, error", [
+        ("", "must have the percentage"), ("0", "over 0 and up to 100"), ("101", "over 0 and up to 100"), ("80", "Only 75%"),
+    ])
+    def test_refused_and_nothing_written(self, store, settings, repaid, error):
+        self.repay(store, "25")
+        before = settings.investment_movements_path.read_bytes()
+        with pytest.raises(ValueError, match=error):
+            self.repay(store, repaid)
+        assert settings.investment_movements_path.read_bytes() == before
+
+    def test_neither_a_quantity_nor_a_percentage_of_others(self, store):
+        with pytest.raises(ValueError, match="cannot have a quantity"):
+            self.repay(store, "25", quantity="1")
+        with pytest.raises(ValueError, match="don't repay a percentage"):
+            store.add_investment_movement("2026-02-09", SOLD, "Ca", "Br", "10", investment="B", quantity="1", repaid="5")
+        with pytest.raises(ValueError, match="No T is held in Br"):
+            store.add_investment_movement("2026-02-09", REPAYMENT, "Ca", "Br", "10", investment="T", repaid="5")
+
+    @pytest.mark.parametrize("amount, base, result", [("700", "Capital losses", 200), ("950", "Capital gains", 50)])
+    def test_all_the_capital_left_closes_it(self, store, settings, amount, base, result):
+        self.repay(store, "33.333333")
+        assert self.repay(store, "66.666667", amount, "2026-02-16") is True
+        held = self.held(store)
+        assert held["total_quantity"] == 0 and abs(held["total_amount"]) < 0.005
+        snapshot = store.load()
+        repayment, sale = snapshot.investments.iloc[-2], snapshot.investments.iloc[-1]
+        assert (sale["base_movement"], sale["amount"], sale["quantity"], sale["acc_debit"]) == (SOLD, "0.00", "10.00", "Ca")
+        assert sale["linked"] == repayment["id"] and not repayment["linked"]
+        assert [(r["base_movement"], float(r["amount"]), r["move_date"]) for _, r in snapshot.capital_rows.iterrows()] == [
+            (base, result, "2026-02-16"),
+        ]
+        assert [c["name"] for c in build_investments(snapshot)["closed"]] == ["B", "T"]
+        # Either one deletes both
+        store.delete_investment(len(snapshot.investments) - 1)
+        assert len(store.load().investments) == 2 and not len(store.load().capital_rows)
+        assert self.held(store)["total_quantity"] == 10
+
+    def test_in_another_currency_its_conversion_goes_with_them(self, store):
+        assert self.repay(store, "100", "1", debit="Ud", currency="USD") is True
+        snapshot = store.load()
+        assert snapshot.investments["acc_debit"].tolist()[1:] == ["Fi", "Fi"]
+        assert snapshot.conversions["linked"].tolist() == [" ".join(snapshot.investments["id"].tolist()[1:])]
+        assert abs(snapshot.ledger().balances()["Fi"]) < 0.005
+        store.delete_investment(1)
+        assert len(store.load().investments) == 1 and not len(store.load().conversions)
+
+    def test_it_is_the_last_movement(self, store, settings):
+        store.add_investment_movement("2026-02-16", SOLD, "Ca", "Br", "10", investment="B", quantity="1")
+        before = settings.investment_movements_path.read_bytes()
+        with pytest.raises(ValueError, match=r"B has movements after 2026-02-09 \(on 2026-02-16\)"):
+            self.repay(store, "100")
+        assert settings.investment_movements_path.read_bytes() == before
+
+    def edit(self, store, index, base, debit, amount, repaid="", quantity="", comment=""):
+        row = store.load().investments.iloc[index]
+        store.edit_investment(
+            "investments", index, row_fingerprint(row), row["move_date"], base, debit, "Br", amount, comment, "B", quantity, repaid,
+        )
+
+    def test_editing(self, store, settings):
+        store.add_investment_movement("2026-02-09", SOLD, "Ca", "Br", "100", investment="B", quantity="1")
+        before = settings.investment_movements_path.read_bytes()
+        with pytest.raises(ValueError, match="repays all the capital left of B: delete the movement and add it again"):
+            self.edit(store, 1, REPAYMENT, "Ca", "100", "100")
+        assert settings.investment_movements_path.read_bytes() == before
+        self.edit(store, 1, REPAYMENT, "Ca", "100", "40")  # e.g. one that was added as something else
+        assert (self.held(store)["repaid"], self.held(store)["total_quantity"]) == (40, 10)
+        self.edit(store, 1, SOLD, "Ca", "100", quantity="1")
+        assert "repaid" not in self.held(store)
+        self.repay(store, "100", date="2026-02-16")
+        with pytest.raises(ValueError, match="only their comments can be edited"):
+            self.edit(store, 2, REPAYMENT, "Ca", "100", "50")
+        with pytest.raises(ValueError, match="only their comments can be edited"):
+            self.edit(store, 2, REPAYMENT, "Ca", "90", "100")
+        self.edit(store, 2, REPAYMENT, "Ca", "100", "100", comment="The end")
+        assert store.load().investments.iloc[2]["comment"] == "The end"
+
+    def test_stored_ones_are_checked(self, store, settings):
+        self.repay(store, "60")
+        path = settings.investment_movements_path
+        line = path.read_text(encoding="utf-8").splitlines()[-1]
+        path.write_text(path.read_text(encoding="utf-8") + line.replace("I-2", "I-3") + "\n", encoding="utf-8")
+        with pytest.raises(LedgerDataError, match="repayments of B of Br add up to 120% of its original capital"):
+            store.load()
+
+    def test_the_capital_repaid_before(self, store, settings, client):
+        path = settings.investments_path
+        page = client.get("/investments").text
+        assert "Capital already repaid" in page and 'in Br already repaid"' in page
+        data = {"account": ["Br"], "investment": ["B"], "repaid": ["37.5"]}
+        r = client.post("/investments/repaid", data=data)
+        assert "Saved the capital already repaid of 1 investment" in r.text and r.headers["HX-Trigger"] == "repaid-changed"
+        assert path.read_text(encoding="utf-8") == (
+            "Br:\n  investments:\n    T: stock\n    B:  # Mine\n      type: private_bond\n      repaid: 37.5\n"
+        )
+        with pytest.raises(ValueError, match="Only 62.5%"):
+            self.repay(store, "70")
+        self.repay(store, "50")
+        before = path.read_bytes()
+        assert "That leaves no capital of B" in client.post("/investments/repaid", data={**data, "repaid": ["50"]}).text
+        assert "add up to 110%" in client.post("/investments/repaid", data={**data, "repaid": ["60"]}).text
+        assert "must be under 100" in client.post("/investments/repaid", data={**data, "repaid": ["100"]}).text
+        assert "nothing to save" in client.post("/investments/repaid", data=data).text
+        assert path.read_bytes() == before
+        client.post("/investments/repaid", data={**data, "repaid": [""]})
+        assert path.read_text(encoding="utf-8").endswith("    B:  # Mine\n      type: private_bond\n")
+
+    def test_the_form(self, store, client):
+        sold = client.get("/form/invest-fields", params={"base_movement": SOLD}).text
+        assert 'data-all="quantity"' in sold and 'name="repaid"' not in sold
+        assert "data-all" not in client.get("/form/invest-fields", params={"base_movement": BOUGHT}).text
+        form = client.get("/form/invest-fields", params={"base_movement": REPAYMENT}).text
+        assert 'data-all="repaid"' in form and "data-repays-all hidden" in form and 'name="quantity"' not in form
+        self.repay(store, "40")
+        holdings = html.unescape(re.search(r"data-holdings='([^']*)'", client.get("/investments/movements").text)[1])
+        assert json.loads(holdings)["Br"]["B"] == {"quantity": 10, "left": 60}
+        edit = client.get("/investments/movements/1/edit", params={"fingerprint": row_fingerprint(store.load().investments.iloc[1])}).text
+        assert 'name="repaid" inputmode="decimal" value="40.00"' in edit
+        assert json.loads(re.search(r"data-own-holding='([^']*)'", edit)[1]) == {"account": "Br", "investment": "B", "quantity": 0, "left": 40}
+        r = client.post("/investments/movements", data={
+            "move_date": "2026-02-16", "base_movement": REPAYMENT, "acc_debit": "Ca", "acc_credit": "Br", "amount": "500",
+            "investment": "B", "repaid": "60",
+        })
+        assert "All its capital is repaid: its price is now $0.00, and its whole quantity was sold at it" in r.text
+
+    def test_the_api(self, store, client):
+        body = {"move_date": "2026-02-09", "base_movement": REPAYMENT, "acc_debit": "Ca", "acc_credit": "Br", "amount": 5, "investment": "B"}
+        assert client.post("/api/investments/movements", json=body).status_code == 422
+        assert client.post("/api/investments/movements", json={**body, "repaid": 5}).status_code == 201
+        assert client.get("/api/investments/movements").json()[0]["repaid"] == "5.00"

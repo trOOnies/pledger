@@ -42,6 +42,7 @@ from pledger.web.templating import (
     render_new_investment_form,
     render_person_form,
     render_prices_form,
+    render_repaid_form,
     render_service_form,
     render_service_payment_form,
     templates,
@@ -68,6 +69,7 @@ from pledger.web.views import (
     debt_difference,
     debt_form_fields,
     exchange_fields,
+    holdings_left,
     invest_fields,
     invest_filter,
     ledger_link,
@@ -318,9 +320,13 @@ def investment_movements(request: Request, store: StoreDep, account: str = "", i
     The investment movements, of the investment account and investment picked in the filter
     if any (see views.invest_filter), with the filter itself, out of band.
     """
+    snapshot = store.load()
     return templates.TemplateResponse(
         request, "_invest_movements.html",
-        {**invest_filter(build_invest_movements(store.load()), account, investment, base), "oob": True},
+        {
+            **invest_filter(build_invest_movements(snapshot), account, investment, base),
+            "holdings_left": holdings_left(snapshot), "oob": True,
+        },
     )
 
 
@@ -340,18 +346,19 @@ def create_investment_movement(
     investment_account: Annotated[str, Form()] = "",  # only narrows down the investments of the form
     currency: Annotated[str, Form()] = "",
     fees: Annotated[str, Form()] = "",
+    repaid: Annotated[str, Form()] = "",  # the percentage of the original capital, of a capital repayment
 ):
     values = {
         "move_date": move_date, "move_type": move_type, "base_movement": base_movement,
         "acc_debit": acc_debit, "acc_credit": acc_credit,
         "amount": amount, "comment": comment,
         "investment": investment, "quantity": quantity, "investment_account": investment_account,
-        "currency": currency, "fees": fees,
+        "currency": currency, "fees": fees, "repaid": repaid,
     }
     try:
-        store.add_investment_movement(
+        closed = store.add_investment_movement(
             move_date, base_movement, acc_debit, acc_credit, amount, comment,
-            investment=investment, quantity=quantity, currency=currency, fees=fees,
+            investment=investment, quantity=quantity, currency=currency, fees=fees, repaid=repaid,
         )
     except ValueError as e:
         return render_invest_form(request, store.load(), values, error=str(e))
@@ -364,6 +371,8 @@ def create_investment_movement(
     response = render_invest_form(
         request, store.load(), keep,
         success=f"Added {base_movement}{of}: {shown}"
+        + (f". All its capital is repaid: its price is now {money(0, store.settings.currency)}, and its whole "
+           "quantity was sold at it" if closed else "")
         + (" (dated in the future)" if move_date > dt.date.today().isoformat() else ""),
     )
     response.headers["HX-Trigger"] = "investments-changed"
@@ -506,7 +515,7 @@ def create_service_payment(
 
 
 def entered_prices(account: list[str] | None, investment: list[str] | None, price: list[str] | None) -> dict:
-    """What the prices form has typed in, row by row, by account and investment."""
+    """What the prices form (or that of the capital already repaid) has typed in, row by row, by account and investment."""
     rows = zip(account or [], investment or [], price or [])
     return {(a, name): value for a, name, value in rows}
 
@@ -547,6 +556,38 @@ def update_prices(
         request, store.load(), date, success=f"Added {added} price{'s' if added > 1 else ''} on {date}{skipped}",
     )
     response.headers["HX-Trigger"] = "prices-changed"
+    return response
+
+
+@router.get("/form/repaid")
+def repaid_form(
+    request: Request,
+    store: StoreDep,
+    account: Annotated[list[str] | None, Query()] = None,
+    investment: Annotated[list[str] | None, Query()] = None,
+    repaid: Annotated[list[str] | None, Query()] = None,
+):
+    """The form of the capital already repaid, up to date with the investments, keeping what was typed in."""
+    return render_repaid_form(request, store.load(), entered_prices(account, investment, repaid))
+
+
+@router.post("/investments/repaid")
+def set_repaid(
+    request: Request,
+    store: StoreDep,
+    account: Annotated[list[str] | None, Form()] = None,
+    investment: Annotated[list[str] | None, Form()] = None,
+    repaid: Annotated[list[str] | None, Form()] = None,
+):
+    entered = entered_prices(account, investment, repaid)
+    try:
+        changed = store.set_repaid([(*key, value) for key, value in entered.items()])
+    except ValueError as e:
+        return render_repaid_form(request, store.load(), entered, error=str(e))
+    if not changed:
+        return render_repaid_form(request, store.load(), error="No percentage changed: nothing to save")
+    response = render_repaid_form(request, store.load(), success=f"Saved the capital already repaid of {changed} investment{'s' if changed > 1 else ''}")
+    response.headers["HX-Trigger"] = "repaid-changed"
     return response
 
 
@@ -1199,7 +1240,7 @@ def edit_investment_movement_form(
     values = {
         "move_date": m["date"], "move_type": m["type"], "base_movement": m["base"],
         "acc_debit": m["debit"], "acc_credit": m["credit"], "amount": f"{m['amount']:,.2f}",
-        "comment": m["comment"], "investment": m["investment"], "quantity": m["quantity"],
+        "comment": m["comment"], "investment": m["investment"], "quantity": m["quantity"], "repaid": m["repaid"],
         "investment_account": m["account"] or "",
     }
     return render_invest_form(request, snapshot, values, editing=editing)
@@ -1223,11 +1264,12 @@ def edit_investment_movement(
     quantity: Annotated[str, Form()] = "",
     investment_account: Annotated[str, Form()] = "",  # only narrows down the investments of the form
     fees: Annotated[str, Form()] = "",
+    repaid: Annotated[str, Form()] = "",
 ):
     values = {
         "move_date": move_date, "move_type": move_type, "base_movement": base_movement,
         "acc_debit": acc_debit, "acc_credit": acc_credit,
-        "amount": amount, "comment": comment,
+        "amount": amount, "comment": comment, "repaid": repaid,
         "investment": investment, "quantity": quantity, "investment_account": investment_account,
     }
     field = INVEST_SOURCES[source]
@@ -1237,7 +1279,7 @@ def edit_investment_movement(
             raise ValueError("Add the broker fees of a movement already saved as their own movement")
         store.edit_investment(
             field, index, fingerprint, move_date, base_movement, acc_debit, acc_credit, amount, comment,
-            investment, quantity,
+            investment, quantity, repaid,
         )
     except StaleRowError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None

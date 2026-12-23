@@ -700,7 +700,7 @@ quantity on a debit, and loses them on a credit. The file is created when adding
 
 - The investment is required when a side is `INVESTMENT`.
 - The quantity is required for `Investment - Bought`, `Investment - Sold`, `Stock split (More)`
-  and `Stock split (Less)`. `Capital repayments` may have one, and no other base movement can.
+  and `Stock split (Less)`, and no other base movement can have one.
 - A movement of an investment account names one of its investments: one in `investment.yaml`
   or only in the ledger. Add a new one first, with its type (and optionally its initial quantity
   and price), in the *New investment* form of the Investments tab (or `POST /api/investments`).
@@ -736,6 +736,32 @@ shared date (or `POST /api/investments/prices`, one at a time), one per investme
 Those left blank are ignored, and in that section those that wouldn't change the amount held by a
 cent are left out, with no row in `prices.csv` nor movement. Either all the others are added or, if
 any is invalid, none. `prices.csv` is created with the first one.
+
+**Capital repayments.** A `Capital repayments` movement pays back a part of the capital of an
+investment (e.g. a bond): it lowers its amount, and so its price, but never its quantity. It must
+have the **percentage of the original capital** it repays, typed in whatever its amount and price,
+in the optional `repaid` column of `investment.csv`, added with the first one. pledger tracks the
+percentage left: 100 minus what the repayments add up to, which can't go over it.
+
+- What was repaid before the first movement of an investment here is the optional `repaid` key of
+  its entry in `investment.yaml` (from 0 to under 100), also set in the *Capital already repaid*
+  section of the Investments tab, which lists the bonds held. It changes no amount.
+
+  ```yaml
+  MR43O:
+    type: private_bond
+    repaid: 37.5
+  ```
+
+- A repayment of **all the capital left** closes the investment. The form says so before adding it,
+  and with it goes an `Investment - Sold` of its whole quantity for 0.00, which first revalues what
+  was left of its amount at a price of 0.00, as a capital gain or loss. The sale has the id of the
+  repayment in the optional `linked` column of `investment.csv`: deleting either one deletes both,
+  and only their comments can be edited. The investment can't have later movements that change its
+  quantity or capital.
+
+In the form, the **All** button of a sale fills in the quantity held, and that of a repayment the
+percentage left (in `POST /api/investments/movements`, `repaid`).
 
 A free side (neither fixed nor `INVESTMENT`) of an investment base movement can't be an
 investment account, in the form or in `investment.csv`. What pays for an investment bought, gets

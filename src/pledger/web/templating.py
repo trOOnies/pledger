@@ -27,7 +27,9 @@ from pledger.web.views import (
     invest_fields,
     ledger_link,
     new_investment_fields,
+    own_holding,
     price_rows,
+    repaid_rows,
     row_anchor,
     service_form,
     service_payment_form,
@@ -194,10 +196,12 @@ def render_invest_form(request: Request, snapshot: Snapshot, values: dict, **ext
     values["base_movement"] = invest["base_movement"]
     values["move_type"] = invest["move_type"]
     values["currency"] = values.get("currency") or snapshot.base_currency.name
+    editing = extra.get("editing")
     return templates.TemplateResponse(
         request,
         "_invest_form.html",
         {
+            "own": own_holding(snapshot, editing["index"]) if editing and "/movements/" in editing["url"] else None,
             "currency": request.app.state.store.settings.currency,
             "values": values,
             **invest,
@@ -238,6 +242,17 @@ def render_prices_form(
             "rows": price_rows(snapshot, entered),
             **extra,
         },
+    )
+
+
+def render_repaid_form(
+    request: Request, snapshot: Snapshot, entered: dict[tuple[str, str], str] | None = None, **extra,
+):
+    """The form of the capital already repaid of the Investments tab, for the investments YAML."""
+    path = request.app.state.store.settings.investments_path
+    return templates.TemplateResponse(
+        request, "_repaid_form.html",
+        {"path": path.name if path else "investment.yaml", "rows": repaid_rows(snapshot, entered), **extra},
     )
 
 

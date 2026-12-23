@@ -38,6 +38,7 @@ from pledger.web.store.constants import (
     CONVERSIONS,
     ID_COLUMN,
     INITIAL_ID,
+    INVESTMENT_ID,
     LEDGER_ID,
     LINKED_COLUMN,
     OTHER_AMOUNT,
@@ -153,14 +154,16 @@ def linked_ids(snapshot: Snapshot) -> dict[str, set[str]]:
     """
     The movements added together through the INTERMEDIARY account: the id of each one to
     the ids of them all, from the LINKED_COLUMN of their conversion, or of the rows of a
-    pair of debt movements in the ledger CSV.
+    pair of debt movements in the ledger CSV, or of the sale that closes an investment
+    repaid whole in the investments one (see LinkedStore.add_investment_movement).
     """
     groups: dict[str, set[str]] = {}
-    for rows, prefix in ((snapshot.conversions, CONVERSION_ID), (snapshot.rows, LEDGER_ID)):
+    for rows, prefix in ((snapshot.conversions, CONVERSION_ID), (snapshot.rows, LEDGER_ID), (snapshot.investments, INVESTMENT_ID)):
         if LINKED_COLUMN in rows.columns:
             for own, text in zip(stored_ids(rows, prefix), rows[LINKED_COLUMN]):
                 if own and str(text).split():
-                    group = {own, *str(text).split(), *groups.get(own, ())}
+                    group = {own, *str(text).split()}
+                    group = group.union(*(groups.get(other, ()) for other in group))
                     groups |= dict.fromkeys(group, group)
     return groups
 
